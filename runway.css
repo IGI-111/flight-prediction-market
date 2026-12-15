@@ -358,3 +358,11 @@ dialog::backdrop { background: #10271bb3; }
   .position-list-row { grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
   .position-list-row .position-mark { grid-column: 1/-1; grid-row: 2; }
 }
+
+[data-position-market] { cursor: pointer; }
+[data-position-market]:hover, [data-position-market]:focus-within { background: var(--highlight); }
+.position-market { display: inline-flex; align-items: center; gap: 4px; background: transparent; padding: 0; font-size: 13px; color: var(--ink); }
+.position-market svg { width: 12px; height: 12px; color: var(--muted); }
+.position-market:hover strong, [data-position-market]:hover .position-market strong { text-decoration: underline; }
+.position:hover .position-market, .position-list-row:hover .position-market { color: var(--green); }
+.open-positions .position-list-row:last-child { border-radius: 0 0 12px 12px; }

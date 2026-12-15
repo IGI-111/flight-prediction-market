@@ -258,10 +258,14 @@ function contractPrice(trade, offered) {
   return offered === null ? null : trade.side === "over" ? offered : 100 - offered;
 }
 
+function flightForTrade(trade, clock) {
+  return trade.key ? liveMarkets.flights.find((item) => item.key === trade.key) :
+    flights.find((item) => item.id === trade.flight && trade.cycle === clock.cycle);
+}
+
 function positionPrice(trade, clock) {
   if (resultFor(trade).status !== "open") return null;
-  const flight = trade.key ? liveMarkets.flights.find((item) => item.key === trade.key) :
-    flights.find((item) => item.id === trade.flight && trade.cycle === clock.cycle);
+  const flight = flightForTrade(trade, clock);
   if (!tradable(flight, clock.elapsed)) return null;
   return contractPrice(trade, quote(flight, trade.market, trade.line, clock.elapsed));
 }
@@ -269,8 +273,14 @@ function positionPrice(trade, clock) {
 function profitClass(cents) { return cents > 0 ? "gain" : cents < 0 ? "loss" : ""; }
 function profit(cents) { return signedDollars.format(cents / 100); }
 function idForTrade(trade, index) { return trade.id ?? "legacy-" + index; }
+function tradeById(id) { return account.trades.find((trade,index) => idForTrade(trade,index) === id); }
+function positionMarketButton(trade, id) {
+  return `<button class="position-market" type="button" data-view-position="${id}" aria-label="View ${trade.flight} ${tradeOutcome(trade)} market"><strong>${trade.flight}</strong>${icon("i-up-right")}</button>`;
+}
 const positionList = $("#position-list");
+const portfolioList = $("#positions");
 let positionMarkup = "";
+let portfolioMarkup = "";
 
 function renderPositions(clock) {
   const open = account.trades.map((trade,index) => ({trade, id:idForTrade(trade,index)}))
@@ -292,8 +302,8 @@ function renderPositions(clock) {
     const entry = trade.cost / trade.quantity;
     const action = price === null ? '<span class="position-paused">Quote unavailable</span>' :
       `<button class="close-position" type="button" data-close-position="${id}" data-price="${price}" aria-label="Close ${trade.flight} ${tradeOutcome(trade)} position" ${pending ? "disabled" : ""}>${pending ? "Closing…" : "Close"}</button>`;
-    return `<article class="position-list-row" aria-label="${trade.flight} ${tradeOutcome(trade)}">
-      <div class="position-identity"><strong>${trade.flight}</strong><small>${tradeOutcome(trade)} · ${trade.quantity} ${trade.quantity === 1 ? "contract" : "contracts"} · ${trade.key ? "Live flight" : "Demo"}</small></div>
+    return `<article class="position-list-row" data-position-market="${id}" aria-label="${trade.flight} ${tradeOutcome(trade)}">
+      <div class="position-identity">${positionMarketButton(trade,id)}<small>${tradeOutcome(trade)} · ${trade.quantity} ${trade.quantity === 1 ? "contract" : "contracts"} · ${trade.key ? "Live flight" : "Demo"}</small></div>
       <dl class="position-mark">
         <div><dt>Entry odds</dt><dd>${entry}¢</dd></div>
         <div><dt>Current odds</dt><dd>${current}</dd></div>
@@ -304,23 +314,53 @@ function renderPositions(clock) {
     </article>`;
   }).join("") || '<p class="portfolio-empty">Open a paper trade to track its odds and value here.</p>';
   if (markup === positionMarkup) return;
-  const focused = positionList.contains(document.activeElement) ? document.activeElement.dataset.closePosition : null;
-  positionList.innerHTML = markup;
+  updatePositionList(positionList, markup, $("#open-positions-title"));
   positionMarkup = markup;
-  if (focused) {
-    const next = [...positionList.querySelectorAll("button")].find((button) => button.dataset.closePosition === focused && !button.disabled);
-    (next ?? $("#open-positions-title")).focus({preventScroll:true});
-  }
+}
+
+function updatePositionList(list, markup, fallback) {
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  list.innerHTML = markup;
+  if (!focused) return;
+  const sameButton = [...list.querySelectorAll("button")].find((button) => !button.disabled &&
+    ((focused.dataset.viewPosition && button.dataset.viewPosition === focused.dataset.viewPosition) ||
+      (focused.dataset.closePosition && button.dataset.closePosition === focused.dataset.closePosition)));
+  (sameButton ?? fallback).focus({preventScroll:true});
 }
 
 function renderPortfolio() {
-  $("#positions").innerHTML = account.trades.slice().reverse().map((trade) => {
+  const markup = account.trades.map((trade,index) => ({trade, id:idForTrade(trade,index)})).reverse().map(({trade,id}) => {
     const result = resultFor(trade);
-    const moneyDetails = result.status === "open" ? `Cost ${money(trade.cost)}` :
+    const open = result.status === "open";
+    const moneyDetails = open ? `Cost ${money(trade.cost)}` :
       `<span class="${profitClass(result.payout - trade.cost)}">${profit(result.payout - trade.cost)} realized P&amp;L</span>`;
     const label = result.status === "closed" ? `Closed · ${money(result.payout)}` : result.label;
-    return `<div class="position"><div><b>${trade.flight}</b><small>${tradeOutcome(trade)} · ${trade.quantity} contracts · ${trade.key ? "Live flight" : "Demo"}</small></div><div><b>${label}</b><small>${moneyDetails}</small></div></div>`;
+    const name = open ? positionMarketButton(trade,id) : `<b>${trade.flight}</b>`;
+    return `<div class="position" ${open ? `data-position-market="${id}"` : ""}><div>${name}<small>${tradeOutcome(trade)} · ${trade.quantity} contracts · ${trade.key ? "Live flight" : "Demo"}</small></div><div><b>${label}</b><small>${moneyDetails}</small></div></div>`;
   }).join("") || '<p class="portfolio-empty">Your paper positions will appear here.</p>';
+  if (markup === portfolioMarkup) return;
+  updatePositionList(portfolioList, markup, $("#portfolio button"));
+  portfolioMarkup = markup;
+}
+
+function openPositionMarket(id) {
+  const trade = tradeById(id);
+  if (!trade || resultFor(trade).status !== "open") return;
+  const panel = $("#portfolio");
+  if (panel.open) panel.close();
+  const flight = flightForTrade(trade,demoClock());
+  if (!flight) {
+    positionFeedback("This flight market is temporarily unavailable.");
+    $("#open-positions").scrollIntoView({block:"nearest"});
+    $("#open-positions-title").focus({preventScroll:true});
+    return;
+  }
+
+  sourceSelected = true;
+  positionFeedback("");
+  selectFlight(flight,trade);
+  $("#ticket").scrollIntoView({block:"start"});
+  $("#ticket-title").focus({preventScroll:true});
 }
 
 async function fetchContractQuote(trade) {
@@ -338,12 +378,18 @@ function positionFeedback(message) {
   feedback.hidden = !message;
 }
 
+for (const list of [positionList, portfolioList]) list.addEventListener("click", (event) => {
+  if (event.target.closest("[data-close-position]")) return;
+  const row = event.target.closest("[data-position-market]");
+  if (row) openPositionMarket(row.dataset.positionMarket);
+});
+
 positionList.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-close-position]");
   if (!button) return;
   const id = button.dataset.closePosition;
   if (pendingCloses.has(id)) return;
-  const trade = account.trades.find((item,index) => idForTrade(item,index) === id);
+  const trade = tradeById(id);
   if (!trade) return;
   const shownPrice = positionPrice(trade,demoClock());
   if (shownPrice !== Number(button.dataset.price)) {
@@ -364,7 +410,7 @@ positionList.addEventListener("click", async (event) => {
       }
     }
     const changed = await updateAccount(() => {
-      const current = account.trades.find((item,index) => idForTrade(item,index) === id);
+      const current = tradeById(id);
       if (!current || positionPrice(current,demoClock()) !== shownPrice) return false;
       current.closed = {price:shownPrice, at:Date.now()};
       return true;
@@ -385,14 +431,17 @@ function showTicketError(message = "") {
   error.hidden = message === "";
   error.textContent = message;
 }
-function selectFlight(flight, choice) {
+function selectFlight(flight, contract) {
+  if (!flight) return;
   selectedFlight = flight;
+  marketSource = isLiveMarket(flight) ? "live" : "demo";
+  setPressed("[data-market-source]", "marketSource", marketSource);
   if (!isLiveMarket(flight)) selectedPaper = flight;
-  if (choice) {
-    market = "late";
-    line = 30;
-    side = choice;
-    $("#delay-line").value = "30";
+  if (contract) {
+    market = contract.market;
+    line = contract.line;
+    side = contract.side;
+    $("#delay-line").value = String(line);
   }
   if (isLiveMarket(flight)) {
     selectedLive = flight.callsign;
@@ -400,12 +449,14 @@ function selectFlight(flight, choice) {
   } else if (layer !== "paper") selectLayer("paper");
   showTicketError();
   render();
-  if (choice && matchMedia("(max-width:820px)").matches) $("#ticket").scrollIntoView({block:"start"});
 }
 $("#flight-board").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-flight]");
   if (!button) return;
-  selectFlight(marketFlights().find((flight) => keyFor(flight) === button.dataset.flight), button.dataset.choice);
+  const choice = button.dataset.choice;
+  const contract = choice ? {market:"late", line:30, side:choice} : null;
+  selectFlight(marketFlights().find((flight) => keyFor(flight) === button.dataset.flight), contract);
+  if (contract && matchMedia("(max-width:820px)").matches) $("#ticket").scrollIntoView({block:"start"});
 });
 $("#airline-filters").addEventListener("click", (event) => {
   const button = event.target.closest("[data-airline]");
