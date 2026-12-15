@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#f6f7f2">
   <title>Runway — Flight Markets</title>
   <link rel="icon" href="runway.svg" type="image/svg+xml">
+  <script>
+    try {
+      const theme = localStorage.getItem("runway-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
   <link rel="stylesheet" href="runway.css">
   <script src="flight-map-data.js" defer></script>
   <script src="runway.js" defer></script>
@@ -25,6 +31,8 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.7 15a8.6 8.6 0 0 1-11.8-11.7A8.7 8.7 0 1 0 20.7 15Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2m10-10h-2M4 12H2m17.1-7.1-1.4 1.4M6.3 17.7l-1.4 1.4m14.2 0-1.4-1.4M6.3 6.3 4.9 4.9"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-delta" viewBox="0 0 24 24"><path d="m12 2 10 17-10-4-10 4zM2 20l10-4 10 4z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-united" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 8c6-1 12 2 18 8M3 14c5 1 8 3 11 7M8 3c7 2 11 6 13 9M8 3c2 6 0 13-5 18M14 3c1 7-2 13-6 18M19 3c0 8-2 13-6 18"/></symbol>
@@ -41,6 +49,7 @@
       </nav>
       <div class="header-actions">
         <span class="demo-tag"><i></i> Paper trading</span>
+        <button class="theme-button icon-button" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
         <button class="balance-button" type="button" data-portfolio aria-label="Open paper portfolio"><svg><use href="#i-wallet"/></svg><span id="header-balance">$1,000.00</span></button>
       </div>
     </div>
@@ -48,11 +57,11 @@
 
   <main class="shell">
     <section class="intro" aria-labelledby="page-title">
-      <div><h1 id="page-title">Flight markets<span>.</span></h1><p>Predict how flights will arrive at Louis Armstrong New Orleans International.</p></div>
+      <div><h1 id="page-title">Flight markets<span>.</span></h1><p>They Fly, You Earn</p></div>
       <div class="headline-stats">
-        <div class="airport-stat"><span class="stat-label">Arrival airport</span><strong>MSY</strong></div><div><span class="stat-label">In the air · demo</span><strong id="airborne-count">6</strong></div>
+        <div class="airport-stat"><span class="stat-label">Arrival airport</span><strong>MSY</strong></div><div><span id="airborne-label" class="stat-label">In the air · demo</span><strong id="airborne-count">6</strong></div>
         <div><span class="stat-label">Open markets</span><strong id="market-count">8</strong></div>
-        <div><span class="stat-label">Demo volume</span><strong id="total-volume">$84.2K</strong></div>
+        <div id="volume-stat"><span class="stat-label">Demo volume</span><strong id="total-volume">$84.2K</strong></div>
       </div>
     </section>
 
@@ -79,9 +88,10 @@
         </section>
 
         <section id="markets" class="panel markets-panel" aria-labelledby="market-title">
-          <div class="market-heading"><div><h2 id="market-title">Flight board</h2><p>New Orleans arrivals · Paper markets</p></div>
-            <label class="status-control"><span class="sr-only">Flight status</span><select id="status-filter"><option value="all">All statuses</option><option value="airborne">In flight</option><option value="scheduled">Scheduled</option><option value="arrived">Arrived</option></select><svg><use href="#i-chevron"/></svg></label>
+          <div class="market-heading"><div><h2 id="market-title">Flight board</h2><p id="market-feed-status">New Orleans arrivals · Demo odds</p></div>
+            <label class="status-control"><span class="sr-only">Flight status</span><select id="status-filter"><option value="all">All statuses</option><option value="airborne">In flight</option><option value="scheduled">Scheduled</option><option value="arrived">Arrived</option><option value="void">Voided</option></select><svg><use href="#i-chevron"/></svg></label>
           </div>
+          <div class="market-sources" aria-label="Flight board data"><button type="button" data-market-source="demo" aria-pressed="true">Demo flights</button><button type="button" data-market-source="live" aria-pressed="false">Live flights</button></div>
           <div class="filters" id="airline-filters" aria-label="Filter by airline">
             <button type="button" data-airline="all" aria-pressed="true">All airlines</button>
             <button type="button" data-airline="delta" aria-pressed="false"><svg class="delta"><use href="#i-delta"/></svg>Delta</button>
@@ -90,7 +100,7 @@
           </div>
           <div class="flight-table-wrap">
             <table class="flight-table">
-              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Est. arrival</th><th scope="col">Delay line</th><th scope="col">Market prices</th></tr></thead>
+              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Arrival delay</th><th scope="col">Delay line</th><th scope="col">Market prices</th></tr></thead>
               <tbody id="flight-board"></tbody>
             </table>
           </div>
@@ -99,7 +109,7 @@
       <aside class="side-column" aria-label="Market details and trade ticket">
         <section class="ticket panel" id="ticket" aria-labelledby="ticket-title">
           <div class="ticket-heading"><h2 id="ticket-title">Trade ticket</h2><span class="ticket-tag">USD</span></div>
-          <div id="ticket-flight" class="ticket-flight"></div>
+          <div id="ticket-flight" class="ticket-flight"></div><p id="quote-status" class="quote-status"></p>
           <form id="trade-form">
             <div class="market-types" id="market-types" aria-label="Market type"><button type="button" data-market="late" aria-pressed="true">Late</button><button type="button" data-market="ontime" aria-pressed="false">On time</button><button type="button" data-market="early" aria-pressed="false">Early</button></div>
             <div class="field" id="line-field">
@@ -121,7 +131,7 @@
             <p id="ticket-error" role="alert" hidden></p>
             <button type="submit" class="trade-button">Place paper trade <svg><use href="#i-arrow"/></svg></button>
           </form>
-          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Contracts settle at simulated gate arrival. On time is within five minutes of schedule, inclusive. For late and early markets, Over means more minutes late or early than the chosen line. Under includes the line itself. Each winning contract pays $1 in paper funds.</p></details>
+          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Live flight contracts settle on reported MSY runway touchdown against the schedule locked when the flight market opens. Cancellations and diversions are refunded. Demo contracts settle on their simulated arrival. On time is within five minutes of schedule, inclusive. For late and early markets, Over means more minutes late or early than the chosen line. Under includes the line itself. Each winning contract pays $1 in paper funds.</p></details>
         </section>
         <section class="updates panel" aria-labelledby="update-title">
           <div class="update-heading"><h2 id="update-title">Approaching MSY</h2><a class="feed-source" href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol <svg><use href="#i-up-right"/></svg></a></div>

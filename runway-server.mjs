@@ -1,9 +1,21 @@
 import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {createMarketFeed} from "./runway-markets.mjs";
 
 const port = Number(process.env.PORT || 4173);
 const source = "https://api.adsb.lol/v2/point/29.9934/-90.258/125";
 const cacheTtl = 180000;
+const apiKey = process.env.FLIGHTAWARE_API_KEY?.trim();
+const pollSeconds = Number(process.env.RUNWAY_MARKET_POLL_SECONDS);
+const pollMs = (Number.isFinite(pollSeconds) && pollSeconds >= 30 ? pollSeconds : 60) * 1000;
+const markets = createMarketFeed({
+  apiKey, pollMs, stateFile:process.env.RUNWAY_MARKET_STATE || fileURLToPath(new URL(".runway-market-state.json", import.meta.url))
+});
+if (apiKey) {
+  markets.ensureCurrent();
+  setInterval(() => markets.ensureCurrent(), pollMs).unref();
+}
 const files = new Map([
   ["/", ["index.html", "text/html"]],
   ["/index.html", ["index.html", "text/html"]],
@@ -43,7 +55,8 @@ async function getAircraft() {
 }
 
 const server = createServer(async (req, res) => {
-  const path = new URL(req.url, "http://localhost").pathname;
+  const url = new URL(req.url, "http://localhost");
+  const path = url.pathname;
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, {Allow:"GET, HEAD"}).end();
     return;
@@ -52,6 +65,14 @@ const server = createServer(async (req, res) => {
     const data = await getAircraft();
     res.writeHead(data ? 200 : 503, {"Content-Type":"application/json", "Cache-Control":"no-store"});
     res.end(req.method === "HEAD" ? undefined : JSON.stringify(data ?? {error:"Aircraft feed unavailable"}));
+    return;
+  }
+  if (path === "/api/markets" || path === "/api/market-quote") {
+    const query = url.searchParams;
+    const data = path === "/api/markets" ? await markets.snapshot() :
+      {price:await markets.quote(query.get("flight"),query.get("type"),Number(query.get("line")))};
+    res.writeHead(200, {"Content-Type":"application/json", "Cache-Control":"no-store"});
+    res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
     return;
   }
   const file = files.get(path);

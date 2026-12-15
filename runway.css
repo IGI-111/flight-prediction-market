@@ -1,11 +1,6 @@
 :root {
   color-scheme: light;
-  --page: #f5f6f1;
-  --surface: #fff;
-  --ink: #17241e;
-  --muted: #5d6a62;
-  --line: #e2e7df;
-  --green: #245c39;
+
   --lime: #caf653;
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -277,3 +272,62 @@ dialog::backdrop { background: #10271bb3; }
 }
 .radar.expanded { position: fixed; inset: 10px; z-index: 10; display: flex; flex-direction: column; box-shadow: 0 0 0 20px #101d18c9; width: auto; }
 .radar.expanded .map { flex: 1; }
+
+.market-sources { display: flex; gap: 4px; padding: 0 17px 11px; }
+.market-sources button { background: #f2f5ef; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; font-weight: 700; padding: 6px 9px; color: var(--muted); }
+.market-sources button[aria-pressed=true] { background: #e5f2d7; border-color: #9bb987; color: var(--green); }
+.quote-status { color: var(--muted); font-size: 11px; margin: 8px 16px 0; line-height: 1.4; }
+.estimate-time { display: block; font: 10px var(--mono); color: var(--muted); margin-top: 5px; }
+
+.theme-button { color: var(--muted); background: var(--surface); }
+@media(max-width:565px) {
+  .theme-button { width: 28px; height: 29px; }
+  .theme-button svg { width: 14px; height: 14px; }
+}
+:root {
+  --control: light-dark(#f7f9f5, #223229);
+  --highlight: light-dark(#f7faef, #28392c);
+  --subtle: light-dark(#eff2ed, #2a3b30);
+  --accent-text: light-dark(#517737, #b7e879);
+  --green-wash: light-dark(#edf3e7, #293e2c);
+  --over-bg: light-dark(#eaf3e8, #273f32);
+  --over-text: light-dark(#2d6239, #b7e7b1);
+  --over-selected: light-dark(#e5f2d7, #364d2d);
+  --under-bg: light-dark(#eff0f8, #30364b);
+  --under-text: light-dark(#4a527e, #ccd2ff);
+  --under-selected: light-dark(#e4e7f7, #3c4360);
+  --warm-bg: light-dark(#f9efdc, #4a3724);
+  --warm-text: light-dark(#8b4c16, #f2ca8c);
+}
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root {
+  --page: light-dark(#f5f6f1, #111b16);
+  --surface: light-dark(#fff, #19271f);
+  --ink: light-dark(#17241e, #eef5ea);
+  --muted: light-dark(#5d6a62, #b5c5b8);
+  --line: light-dark(#e2e7df, #35473b);
+  --green: light-dark(#245c39, #b8e995);
+}
+.brand span, h1 span { color: var(--accent-text); }
+.headline-stats > div { border-color: var(--line); }
+.icon-button:hover, .demo-tag { background: var(--green-wash); }
+.demo-tag { color: var(--green); }
+.filters button { background: var(--surface); }
+.filters button[aria-pressed=true] { background: var(--green-wash); border-color: light-dark(#243b2f,#6c9568); color: var(--ink); }
+.filters button[aria-pressed=true] svg { color: var(--ink); }
+.flight-table th, .ticket-flight, .amount button, .market-sources button { background: var(--control); }
+.flight-table tbody tr:hover, .flight-table tbody tr.selected { background: var(--highlight); }
+.ticket-tag, .flight-status, .market-types { background: var(--subtle); }
+.flight-status { color: var(--muted); }
+.flight-status.in-flight, .delay-pip.good, .price-chip.over, .side.over { color: var(--over-text); background: var(--over-bg); }
+.price-chip.under, .side.under { color: var(--under-text); background: var(--under-bg); }
+.side.over[aria-pressed=true], .market-sources button[aria-pressed=true] { background: var(--over-selected); }
+.side.under[aria-pressed=true] { background: var(--under-selected); }
+.delay-pip { background: var(--warm-bg); color: var(--warm-text); }
+.amount button { color: var(--muted); }
+.amount button:hover:not(:disabled), .portfolio-balance { background: var(--highlight); }
+.market-types button[aria-pressed=true], dialog { background: var(--surface); }
+.trade-button { color: #17241e; }
+#ticket-error { color: light-dark(#9e2934, #ffc1c7); }

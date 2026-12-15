@@ -38,6 +38,22 @@ function saveAccount() {
 saveAccount();
 
 let selectedFlight = flights[0];
+let selectedPaper = selectedFlight;
+let marketSource = "demo";
+let sourceSelected = false;
+let liveMarkets = {status:"connecting", updatedAt:null, flights:[], settlements:{}};
+let submitting = false;
+let marketRequest = 0;
+const marketFlights = () => marketSource === "live" ? liveMarkets.flights : flights;
+const keyFor = (flight) => flight?.key ?? flight?.id;
+const landingTime = new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago", hour:"numeric", minute:"2-digit", timeZoneName:"short"});
+const isLiveMarket = (flight) => Boolean(flight?.key);
+
+function tradable(flight, elapsed) {
+  if (!flight) return false;
+  return isLiveMarket(flight) ? liveMarkets.status === "live" && flight.tradable && Date.now() < flight.closeAt :
+    statusFor(flight, elapsed) !== "arrived";
+}
 let selectedAirline = "all";
 let selectedStatus = "all";
 let market = "late";
@@ -48,20 +64,46 @@ let live = {aircraft:[], fetchedAt:0, status:"connecting"};
 let selectedLive = null;
 let toastTimer;
 
+const systemTheme = matchMedia("(prefers-color-scheme:dark)");
+function refreshThemeControl() {
+  const theme = document.documentElement.dataset.theme ?? (systemTheme.matches ? "dark" : "light");
+  const toggle = $(".theme-button");
+  const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  toggle.title = label;
+  toggle.setAttribute("aria-label", label);
+  toggle.innerHTML = icon(theme === "dark" ? "i-sun" : "i-moon");
+  $('meta[name="theme-color"]').content = theme === "dark" ? "#111b16" : "#f6f7f2";
+}
+$(".theme-button").addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme ?? (systemTheme.matches ? "dark" : "light");
+  const next = theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("runway-theme", next); } catch {}
+  refreshThemeControl();
+});
+systemTheme.addEventListener("change", refreshThemeControl);
+refreshThemeControl();
+
 function demoClock(now = Date.now()) {
   const elapsed = Math.max(0, now - account.epoch);
   const cycle = Math.floor(elapsed / cycleDuration);
   return {cycle, elapsed:(elapsed % cycleDuration) / minute};
 }
 function statusFor(flight, elapsed) {
+  if (isLiveMarket(flight)) return flight.status === "landed" ? "arrived" : flight.status;
   if (elapsed < flight.departed) return "scheduled";
   return elapsed < flight.arrives ? "airborne" : "arrived";
 }
 function estimate(flight, elapsed) {
+  if (isLiveMarket(flight)) {
+    const runwayArrival = flight.actualOn ?? flight.estimatedOn;
+    return runwayArrival === null ? null : Math.round((runwayArrival - flight.scheduledOn) / minute);
+  }
   if (elapsed >= flight.arrives) return flight.delay;
   return Math.round(flight.est + Math.sin(elapsed * .7) * 2);
 }
 function quote(flight, type, threshold, elapsed) {
+  if (isLiveMarket(flight)) return (type === "ontime" ? flight.prices?.ontime : flight.prices?.[type]?.[threshold]) ?? null;
   const lateBy = estimate(flight, elapsed);
   const outcomes = {
     late: () => 50 + (lateBy - threshold) * 1.18,
@@ -70,29 +112,39 @@ function quote(flight, type, threshold, elapsed) {
   };
   return Math.min(96, Math.max(4, Math.round(outcomes[type]())));
 }
-function won(trade) {
-  const flight = flights.find((item) => item.id === trade.flight);
-  if (!flight) return false;
-  const delay = flight.delay;
-  const result = trade.market === "ontime" ? Math.abs(delay) <= 5 :
-    (trade.market === "early" ? -delay : delay) > trade.line;
-  return result === (trade.side === "over");
-}
 function settlesAt(trade) {
   const flight = flights.find((item) => item.id === trade.flight);
   return account.epoch + trade.cycle * cycleDuration + (flight?.arrives ?? 0) * minute;
 }
+function resultFor(trade) {
+  const resolution = trade.key ? trade.resolution ?? liveMarkets.settlements[trade.key] :
+    Date.now() >= settlesAt(trade) ? {status:"landed",delayMs:flights.find((flight) => flight.id === trade.flight).delay * minute} : null;
+  if (!resolution) return {label:"Open", payout:0};
+  if (resolution.status === "void") return {label:"Voided · Refunded", payout:trade.cost};
+  const delay = resolution.delayMs / minute;
+  const result = trade.key ? (trade.market === "ontime" ? resolution.overWins.ontime : resolution.overWins[trade.market][trade.line]) :
+    trade.market === "ontime" ? Math.abs(delay) <= 5 : (trade.market === "early" ? -delay : delay) > trade.line;
+  const won = result === (trade.side === "over");
+  const payout = won ? trade.quantity * 100 : 0;
+  return {label:won ? `Won ${money(payout)}` : "Settled · $0.00", payout};
+}
 function balance() {
-  const now = Date.now();
-  return 100000 + account.trades.reduce((sum, trade) => {
-    const payout = settlesAt(trade) <= now && won(trade) ? trade.quantity * 100 : 0;
-    return sum - trade.cost + payout;
-  }, 0);
+  return 100000 + account.trades.reduce((sum, trade) => sum - trade.cost + resultFor(trade).payout, 0);
 }
 const airlineMark = (airline) => `<span class="airline-mark ${airline}">${icon(airline)}</span>`;
 const route = (flight) => `<span class="route-text">${flight.origin}${icon("i-arrow")}MSY</span>`;
-const arrivalText = (delay) => delay === 0 ? "On time" : `${Math.abs(delay)}m ${delay > 0 ? "late" : "early"}`;
-const statuses = {scheduled:"Scheduled", airborne:"In flight", arrived:"Arrived"};
+const arrivalText = (delay) => delay === null ? "ETA pending" : delay === 0 ? "On time" : `${Math.abs(delay)}m ${delay > 0 ? "late" : "early"}`;
+function arrivalLabel(flight, elapsed) {
+  if (flight.actualOn == null) return arrivalText(estimate(flight, elapsed));
+  const difference = flight.actualOn - flight.scheduledOn;
+  if (difference === 0) return "On time";
+  const magnitude = Math.abs(difference);
+  const minutes = Math.floor(magnitude / minute);
+  const seconds = (magnitude % minute) / 1000;
+  const duration = seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+  return `${duration} ${difference > 0 ? "late" : "early"}`;
+}
+const statuses = {scheduled:"Scheduled", airborne:"In flight", arrived:"Landed", void:"Voided"};
 function setText(selector, value) { $(selector).textContent = value; }
 function setPressed(selector, property, value) {
   $$(selector).forEach((button) => button.setAttribute("aria-pressed", String(button.dataset[property] === value)));
@@ -100,7 +152,7 @@ function setPressed(selector, property, value) {
 
 function renderBoard(clock) {
   const {elapsed} = clock;
-  const rows = flights.filter((flight) =>
+  const rows = marketFlights().filter((flight) =>
     (selectedAirline === "all" || selectedAirline === flight.airline) &&
     (selectedStatus === "all" || selectedStatus === statusFor(flight, elapsed)));
   const board = $("#flight-board");
@@ -110,54 +162,83 @@ function renderBoard(clock) {
     const status = statusFor(flight, elapsed);
     const delay = estimate(flight, elapsed);
     const price = quote(flight, "late", 30, elapsed);
-    const prices = status === "arrived" ? '<span class="closed-label">Settled</span>' :
-      `<div class="price-pair"><button class="price-chip over" type="button" data-flight="${flight.id}" data-choice="over" aria-label="${flight.id} over 30 minutes late at ${price} cents">${price}¢</button><button class="price-chip under" type="button" data-flight="${flight.id}" data-choice="under" aria-label="${flight.id} under 30 minutes late at ${100 - price} cents">${100 - price}¢</button></div>`;
-    return `<tr class="${flight === selectedFlight ? "selected" : ""}">
-      <td><button class="flight-name" type="button" data-flight="${flight.id}" aria-pressed="${flight === selectedFlight}">${airlineMark(flight.airline)}<span><b>${flight.id}</b><small>${airlines[flight.airline]}</small></span></button></td>
-      <td>${route(flight)}</td><td><span class="delay-pip ${delay <= 5 ? "good" : ""}">${arrivalText(delay)}</span></td>
+    const flightKey = keyFor(flight);
+    const closed = status === "arrived" ? "Settled" : status === "void" ? "Voided" :
+      price === null && flight.closeAt > Date.now() ? "Odds paused" : "Closed";
+    const prices = !tradable(flight, elapsed) ? `<span class="closed-label">${closed}</span>` :
+      `<div class="price-pair"><button class="price-chip over" type="button" data-flight="${flightKey}" data-choice="over" aria-label="${flight.id} over 30 minutes late at ${price} cents">${price}¢</button><button class="price-chip under" type="button" data-flight="${flightKey}" data-choice="under" aria-label="${flight.id} under 30 minutes late at ${100 - price} cents">${100 - price}¢</button></div>`;
+    const arrival = flight.actualOn ?? flight.estimatedOn;
+    const arrivalClock = arrival ? `<small class="estimate-time">${landingTime.format(arrival)}</small>` : "";
+    return `<tr class="${keyFor(flight) === keyFor(selectedFlight) ? "selected" : ""}">
+      <td><button class="flight-name" type="button" data-flight="${flightKey}" aria-pressed="${keyFor(flight) === keyFor(selectedFlight)}">${airlineMark(flight.airline)}<span><b>${flight.id}</b><small>${airlines[flight.airline]}</small></span></button></td>
+      <td>${route(flight)}</td><td><span class="delay-pip ${delay <= 5 ? "good" : ""}">${status === "void" ? "—" : arrivalLabel(flight, elapsed)}</span>${arrivalClock}</td>
       <td>Late · 30m</td><td>${prices}</td></tr>`;
   }).join("") || '<tr><td colspan="5" class="no-flights">No flights match these filters.</td></tr>';
   if (context) [...board.querySelectorAll("button")].find((button) =>
     button.dataset.flight === context.flight && button.dataset.choice === context.choice)?.focus({preventScroll:true});
-  setText("#airborne-count", flights.filter((flight) => statusFor(flight, elapsed) === "airborne").length);
-  const open = flights.filter((flight) => statusFor(flight, elapsed) !== "arrived").length;
+  setText("#airborne-count", marketFlights().filter((flight) => statusFor(flight, elapsed) === "airborne").length);
+  const open = marketFlights().filter((flight) => tradable(flight, elapsed)).length;
   setText("#market-count", open);
+  const isLive = marketSource === "live";
+  $("#volume-stat").hidden = isLive;
+  setText("#airborne-label", isLive ? "In the air" : "In the air · demo");
+  const feedLabel = {
+    connecting:"Connecting to live schedules…",
+    unconfigured:"Live markets need a FlightAware connection.",
+    stale:"Live status is unavailable. Trading is paused.",
+    live:liveMarkets.updatedAt ? "FlightAware · Updated " + utc(liveMarkets.updatedAt) : "FlightAware"
+  };
+  setText("#market-feed-status", isLive ? feedLabel[liveMarkets.status] : "New Orleans arrivals · Demo odds");
   setText("#total-volume", "$" + (flights.reduce((sum, flight) => sum + flight.volume, 0) / 1000).toFixed(1) + "K");
 }
 
 function renderTicket(clock) {
   const flight = selectedFlight;
+  const form = $("#trade-form");
+  const available = balance();
+  for (const selector of ["#header-balance", "#ticket-balance", "#portfolio-balance"]) setText(selector, money(available));
+  form.hidden = !flight;
+  if (!flight) {
+    setText("#ticket-flight", "No flight selected");
+    setText("#quote-status", "Choose a flight to see its odds.");
+    return;
+  }
   const status = statusFor(flight, clock.elapsed);
   const quantity = $("#contracts").valueAsNumber;
   const offered = quote(flight, market, line, clock.elapsed);
-  const price = side === "over" ? offered : 100 - offered;
+  const price = offered === null ? null : side === "over" ? offered : 100 - offered;
   const ready = Number.isInteger(quantity) && quantity >= 1 && quantity <= 10000;
   const onTime = market === "ontime";
-  $("#ticket-flight").innerHTML = `${airlineMark(flight.airline)}<div class="flight-info"><b>${flight.id}</b><small>${airportNames[flight.origin]} to New Orleans</small></div><span class="flight-status ${status === "airborne" ? "in-flight" : ""}"><i></i>${statuses[status]}</span>`;
+  $("#ticket-flight").innerHTML = `${airlineMark(flight.airline)}<div class="flight-info"><b>${flight.id}</b><small>${airportNames[flight.origin] ?? flight.origin} to New Orleans</small></div><span class="flight-status ${status === "airborne" ? "in-flight" : ""}"><i></i>${statuses[status]}</span>`;
   $("#line-field").hidden = onTime;
   setText("#line-label", market === "early" ? "Early by" : "Late by");
   setText("#over-label", onTime ? "Yes" : "Over");
   setText("#under-label", onTime ? "No" : "Under");
-  setText("#over-price", offered + "¢");
-  setText("#under-price", 100 - offered + "¢");
-  setText("#ticket-cost", ready ? money(quantity * price) : "—");
+  const displayOdds = offered !== null && tradable(flight, clock.elapsed);
+  setText("#over-price", displayOdds ? offered + "¢" : "—");
+  setText("#under-price", displayOdds ? 100 - offered + "¢" : "—");
+  setText("#ticket-cost", ready && displayOdds ? money(quantity * price) : "—");
   setText("#ticket-payout", ready ? money(quantity * 100) : "—");
-  const available = balance();
-  for (const selector of ["#header-balance", "#ticket-balance", "#portfolio-balance"]) setText(selector, money(available));
   const submit = $(".trade-button");
-  submit.disabled = status === "arrived";
-  submit.innerHTML = status === "arrived" ? "Market settled" : `Place paper trade ${icon("i-arrow")}`;
+  submit.disabled = !displayOdds || submitting;
+  const resultLabel = status === "arrived" ? "Market settled" : status === "void" ? "Market voided" : "Trading paused";
+  submit.innerHTML = submitting ? "Checking latest price…" : displayOdds ?
+    `Place paper trade ${icon("i-arrow")}` : resultLabel;
+  setText("#quote-status", isLiveMarket(flight) ?
+    status === "arrived" ? `Touchdown ${landingTime.format(flight.actualOn)} · ${arrivalLabel(flight,clock.elapsed)}` :
+    status === "void" ? "Cancelled or diverted flight. Paper positions refunded." :
+    `Scheduled touchdown ${landingTime.format(flight.scheduledOn)} · ${displayOdds ? "Live ETA odds" : "Odds paused"}` :
+    "Simulated odds · Paper settlement");
   setPressed("[data-choice].side", "choice", side);
   setPressed("[data-market]", "market", market);
 }
 
 function renderPortfolio() {
   $("#positions").innerHTML = account.trades.slice().reverse().map((trade) => {
-    const settled = Date.now() >= settlesAt(trade);
     const outcome = trade.market === "ontime" ? (trade.side === "over" ? "Yes" : "No") + " · On time" :
       `${trade.side === "over" ? "Over" : "Under"} ${trade.line}m ${trade.market}`;
-    const result = settled ? won(trade) ? `Won ${money(trade.quantity * 100)}` : "Settled · $0.00" : "Open";
-    return `<div class="position"><div><b>${trade.flight}</b><small>${outcome} · ${trade.quantity} contracts</small></div><div><b>${result}</b><small>Cost ${money(trade.cost)}</small></div></div>`;
+    const result = resultFor(trade).label;
+    return `<div class="position"><div><b>${trade.flight}</b><small>${outcome} · ${trade.quantity} contracts · ${trade.key ? "Live flight" : "Demo"}</small></div><div><b>${result}</b><small>Cost ${money(trade.cost)}</small></div></div>`;
   }).join("") || '<p class="portfolio-empty">Your paper positions will appear here.</p>';
 }
 
@@ -166,15 +247,19 @@ function showTicketError(message = "") {
   error.hidden = message === "";
   error.textContent = message;
 }
-function selectPaper(flight, choice) {
+function selectFlight(flight, choice) {
   selectedFlight = flight;
+  if (!isLiveMarket(flight)) selectedPaper = flight;
   if (choice) {
     market = "late";
     line = 30;
     side = choice;
     $("#delay-line").value = "30";
   }
-  if (layer !== "paper") selectLayer("paper");
+  if (isLiveMarket(flight)) {
+    selectedLive = flight.callsign;
+    if (layer !== "live") selectLayer("live");
+  } else if (layer !== "paper") selectLayer("paper");
   showTicketError();
   render();
   if (choice && matchMedia("(max-width:820px)").matches) $("#ticket").scrollIntoView({block:"start"});
@@ -182,7 +267,7 @@ function selectPaper(flight, choice) {
 $("#flight-board").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-flight]");
   if (!button) return;
-  selectPaper(flights.find((flight) => flight.id === button.dataset.flight), button.dataset.choice);
+  selectFlight(marketFlights().find((flight) => keyFor(flight) === button.dataset.flight), button.dataset.choice);
 });
 $("#airline-filters").addEventListener("click", (event) => {
   const button = event.target.closest("[data-airline]");
@@ -225,21 +310,44 @@ for (const button of $$("[data-portfolio]")) button.addEventListener("click", ()
   renderPortfolio();
   $("#portfolio").showModal();
 });
-$("#trade-form").addEventListener("submit", (event) => {
+$("#trade-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (submitting) return;
   const clock = demoClock();
-  if (statusFor(selectedFlight, clock.elapsed) === "arrived") return showTicketError("This market has settled.");
+  const flight = selectedFlight;
+  if (!tradable(flight,clock.elapsed)) return showTicketError("Trading is paused for this flight.");
   const quantity = contracts.valueAsNumber;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return showTicketError("Enter 1–10,000 whole contracts.");
-  const offered = quote(selectedFlight, market, line, clock.elapsed);
-  const cost = quantity * (side === "over" ? offered : 100 - offered);
-  if (cost > balance()) return showTicketError("Your paper balance is too low for this trade.");
-  account.trades.push({flight:selectedFlight.id, cycle:clock.cycle, market, line, side, quantity, cost});
+  const trade = {flight:flight.id, cycle:clock.cycle, market, line, side, quantity};
+  const offered = quote(flight, market, line, clock.elapsed);
+  if (isLiveMarket(flight)) {
+    trade.key = flight.key;
+    submitting = true;
+    renderTicket(clock);
+    try {
+      const params = new URLSearchParams({flight:flight.key, type:trade.market, line:trade.line});
+      const response = await fetch("/api/market-quote?" + params, {signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error("Quote unavailable");
+      const {price} = await response.json();
+      if (price !== offered) {
+        await loadMarkets();
+        return showTicketError(price === null ? "Trading is paused for this flight." : "Odds moved. Review the new price and submit again.");
+      }
+    } catch {
+      return showTicketError("The live quote could not be verified. Try again once the feed is back.");
+    } finally {
+      submitting = false;
+      renderTicket(demoClock());
+    }
+  }
+  trade.cost = quantity * (trade.side === "over" ? offered : 100 - offered);
+  if (trade.cost > balance()) return showTicketError("Your paper balance is too low for this trade.");
+  account.trades.push(trade);
   saveAccount();
   showTicketError();
   renderTicket(clock);
   const toast = $("#toast");
-  toast.innerHTML = `${icon("i-check")} Paper trade placed · ${quantity} ${quantity === 1 ? "contract" : "contracts"} on ${selectedFlight.id}`;
+  toast.innerHTML = `${icon("i-check")} Paper trade placed · ${quantity} ${quantity === 1 ? "contract" : "contracts"} on ${flight.id}`;
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
@@ -325,7 +433,10 @@ function pin(id, pinned, isLive) {
     button.querySelector(".pin-label").textContent = id;
     button.addEventListener("click", () => {
       if (isLive) { selectedLive = id; renderRadar(demoClock()); }
-      else selectPaper(flights.find((flight) => flight.id === id));
+      else {
+        if (marketSource !== "demo") chooseMarketSource("demo");
+        selectFlight(flights.find((flight) => flight.id === id));
+      }
     });
     collection.set(id, button);
     markers.append(button);
@@ -383,17 +494,17 @@ function renderRadar(clock) {
   }
   if (layer === "paper") {
     for (const button of livePins.values()) button.hidden = true;
-    const lineup = flights.slice().sort((a,b) => Number(a === selectedFlight) - Number(b === selectedFlight));
+    const lineup = flights.slice().sort((a,b) => Number(a === selectedPaper) - Number(b === selectedPaper));
     for (const flight of lineup) {
       const status = statusFor(flight, clock.elapsed);
       const fraction = Math.min(1, Math.max(0, (clock.elapsed - flight.departed) / (flight.arrives - flight.departed)));
-      const current = flight === selectedFlight;
+      const current = flight === selectedPaper;
       mapRoute(flight, fraction, current);
       const button = pin(flight.id, current, false);
       const [x,y] = project(...routePoint(flight,fraction));
       const [nextX,nextY] = project(...routePoint(flight, fraction + .01));
       const heading = Math.atan2(nextX-x, y-nextY) * 180 / Math.PI;
-      placePin(button,x,y,heading,`${flight.id}, ${airportNames[flight.origin]} to New Orleans, ${statuses[status]}`);
+      placePin(button,x,y,heading,`${flight.id}, ${airportNames[flight.origin] ?? flight.origin} to New Orleans, ${statuses[status]}`);
       if (!current && status !== "airborne") button.hidden = true;
     }
   } else {
@@ -435,7 +546,7 @@ function renderRadar(clock) {
     `<div><span class="telemetry-label">${label}</span><strong class="${style}">${value}</strong></div>`;
   let telemetry;
   if (layer === "paper") {
-    const flight = selectedFlight;
+    const flight = selectedPaper;
     const delay = estimate(flight, clock.elapsed);
     const airborne = statusFor(flight, clock.elapsed) === "airborne";
     telemetry = [
@@ -580,6 +691,64 @@ async function loadLive() {
   renderLiveBoard();
 }
 
+function chooseMarketSource(source) {
+  marketSource = source;
+  setPressed("[data-market-source]", "marketSource", source);
+  selectedFlight = source === "demo" ? selectedPaper :
+    liveMarkets.flights.find((flight) => flight.tradable) ?? liveMarkets.flights[0] ?? null;
+  if (source === "live") {
+    selectedLive = selectedFlight?.callsign ?? null;
+    selectLayer("live");
+  } else selectLayer("paper");
+  showTicketError();
+  render();
+}
+
+for (const button of $$("[data-market-source]")) button.addEventListener("click", () => {
+  sourceSelected = true;
+  chooseMarketSource(button.dataset.marketSource);
+});
+
+async function loadMarkets() {
+  const request = ++marketRequest;
+  if (location.protocol === "file:") {
+    liveMarkets.status = "unconfigured";
+    render();
+    return;
+  }
+  try {
+    const result = await fetch("/api/markets", {signal:AbortSignal.timeout(17000)});
+    if (!result.ok) throw new Error("Market feed unavailable");
+    const snapshot = await result.json();
+    if (!Array.isArray(snapshot.flights)) throw new Error("Invalid market snapshot");
+    if (request !== marketRequest) return;
+    liveMarkets = snapshot;
+    let changed = false;
+    for (const trade of account.trades) {
+      const resolution = trade.key && snapshot.settlements[trade.key];
+      if (resolution && !trade.resolution) {
+        trade.resolution = resolution;
+        changed = true;
+      }
+    }
+    if (changed) saveAccount();
+    if (!sourceSelected && marketSource === "demo" && snapshot.status === "live" && snapshot.flights.length) {
+      chooseMarketSource("live");
+      return;
+    }
+    if (marketSource === "live") {
+      const previousKey = keyFor(selectedFlight);
+      selectedFlight = snapshot.flights.find((flight) => keyFor(flight) === keyFor(selectedFlight)) ??
+        snapshot.flights.find((flight) => flight.tradable) ?? snapshot.flights[0] ?? null;
+      if (keyFor(selectedFlight) !== previousKey) selectedLive = selectedFlight?.callsign ?? null;
+    }
+  } catch {
+    if (request !== marketRequest) return;
+    liveMarkets.status = "stale";
+  }
+  render();
+}
+
 function render() {
   const clock = demoClock();
   renderBoard(clock);
@@ -589,7 +758,9 @@ function render() {
 }
 render();
 loadLive();
+loadMarkets();
 setInterval(loadLive, 180000);
+setInterval(loadMarkets, 15000);
 setInterval(render, 7000);
 function updateClock() { setText("#radar-clock", utc(Date.now())); }
 updateClock();
