@@ -1,0 +1,347 @@
+//! HTTP API for the Runway UI, the static UI itself, and the cached adsb.lol proxy.
+
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json, Router,
+    extract::{ConnectInfo, Path, Query, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::sync::Mutex as AsyncMutex;
+use tower_http::services::ServeFile;
+
+use crate::{
+    chain::{literal_u64, struct_member},
+    db::{self, FlightRow, MarketRow, ResultRow},
+    keys::position_key,
+    service::{App, RegisterError, now},
+};
+
+pub struct HttpState {
+    pub app: Arc<App>,
+    limiter: Mutex<HashMap<IpAddr, Vec<Instant>>>,
+    adsb: AsyncMutex<AdsbCache>,
+}
+
+#[derive(Default)]
+struct AdsbCache {
+    snapshot: Option<(Instant, serde_json::Value)>,
+    retry_at: Option<Instant>,
+}
+
+/// Files of the Runway UI served from STATIC_DIR. Explicit, so nothing else there leaks.
+const STATIC_FILES: &[(&str, &str)] = &[
+    ("/", "index.html"),
+    ("/index.html", "index.html"),
+    ("/runway.css", "runway.css"),
+    ("/runway.js", "runway.js"),
+    ("/chain.js", "chain.js"),
+    ("/flight-map-data.js", "flight-map-data.js"),
+    ("/runway.svg", "runway.svg"),
+];
+
+pub fn router(app: Arc<App>) -> Router {
+    let static_dir = app.cfg.static_dir.clone();
+    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()) });
+    let mut r = Router::new()
+        .route("/health", get(health))
+        .route("/api/config", get(config))
+        .route("/api/flights", get(flights))
+        .route("/api/flights/register", post(register))
+        .route("/flights/register", post(register))
+        .route("/api/flights/{flight_key}", get(flight))
+        .route("/api/flights/{flight_key}/evidence", get(evidence))
+        .route("/api/markets", get(markets))
+        .route("/api/markets/{id}", get(market))
+        .route("/api/account/{address}", get(account))
+        .route("/api/arrivals", get(arrivals));
+    for (route, file) in STATIC_FILES {
+        r = r.route_service(route, ServeFile::new(static_dir.join(file)));
+    }
+    r.with_state(state)
+}
+
+type St = State<Arc<HttpState>>;
+
+struct ApiError(StatusCode, String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl From<anyhow::Error> for ApiError {
+    fn from(e: anyhow::Error) -> Self {
+        tracing::error!(error = %format!("{e:#}"), "request failed");
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal error".into())
+    }
+}
+
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
+// ------------------------------------------------------------------- views
+
+#[derive(Serialize)]
+struct FlightView {
+    #[serde(flatten)]
+    flight: FlightRow,
+    route: String,
+    /// Minutes late per the current estimate or actual time (negative = early).
+    delay_minutes: Option<i64>,
+    /// scheduled | on_time | delayed | early | departed | arrived | cancelled | diverted
+    status: &'static str,
+    result: Option<ResultView>,
+    markets: Vec<MarketRow>,
+    reg_tx_url: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ResultView {
+    status: i64,
+    actual_time: i64,
+    evidence_hash: String,
+    evidence_sha256: String,
+    tx_id: Option<String>,
+    tx_status: String,
+    tx_url: Option<String>,
+}
+
+fn status_of(f: &FlightRow) -> &'static str {
+    match f.feed_state.as_str() {
+        "completed" if f.kind == 1 => "arrived",
+        "completed" => "departed",
+        "cancelled" => "cancelled",
+        "diverted" => "diverted",
+        _ => match f.actual_time.map(|a| (a - f.scheduled_time) / 60) {
+            Some(d) if d >= 5 => "delayed",
+            Some(d) if d <= -5 => "early",
+            Some(_) => "on_time",
+            None => "scheduled",
+        },
+    }
+}
+
+async fn view(app: &App, f: FlightRow) -> anyhow::Result<FlightView> {
+    let result = db::result(&app.pool, &f.flight_key).await?.map(|r: ResultRow| ResultView {
+        tx_url: r.tx_id.as_ref().map(|t| format!("{}{t}", app.cfg.explorer_tx_url)),
+        status: r.status,
+        actual_time: r.actual_time,
+        evidence_hash: r.evidence_hash,
+        evidence_sha256: r.evidence_sha256,
+        tx_id: r.tx_id,
+        tx_status: r.tx_status,
+    });
+    let markets = db::markets_for(&app.pool, &f.flight_key).await?;
+    Ok(FlightView {
+        route: if f.kind == 1 { format!("{} → MSY", f.city) } else { format!("MSY → {}", f.city) },
+        delay_minutes: f.actual_time.map(|a| (a - f.scheduled_time).div_euclid(60)),
+        status: status_of(&f),
+        reg_tx_url: f.reg_tx_id.as_ref().map(|t| format!("{}{t}", app.cfg.explorer_tx_url)),
+        result,
+        markets,
+        flight: f,
+    })
+}
+
+// ------------------------------------------------------------------ routes
+
+async fn health(State(s): St) -> Json<serde_json::Value> {
+    let app = &s.app;
+    let height = app.chain.height().await.ok();
+    let feed = app.feed_status.read().await.clone();
+    let lag = feed.as_ref().map(|f| now() - f.fetched_at);
+    Json(json!({ "ok": feed.as_ref().is_some_and(|f| f.error.is_none()), "height": height, "feed": feed, "feed_lag_secs": lag }))
+}
+
+async fn config(State(s): St) -> Json<serde_json::Value> {
+    let c = &s.app.cfg;
+    Json(json!({
+        "program_id": c.program_id,
+        "network": c.aleo_network,
+        "endpoint": c.aleo_endpoint,
+        "devnet": c.aleo_devnet,
+        "verifier": s.app.signer.address(),
+        "explorer_tx_url": c.explorer_tx_url,
+        "thresholds": [15, 30, 45, 60, 120, 180],
+        "close_buffer_min": c.close_buffer_min,
+        "min_lead_min": c.min_lead_min,
+        "trust": "One verifier key signs what the MSY airport flight-status feed reports. The contract checks the signature and computes outcomes on-chain; the raw feed snapshot behind every result is published as evidence.",
+    }))
+}
+
+#[derive(Deserialize)]
+struct BoardQuery {
+    kind: Option<String>,
+}
+
+async fn flights(State(s): St, Query(q): Query<BoardQuery>) -> ApiResult<Vec<FlightView>> {
+    let kind = match q.kind.as_deref() {
+        Some("A") | Some("a") | Some("arrivals") => Some(1),
+        Some("D") | Some("d") | Some("departures") => Some(2),
+        None | Some("") => None,
+        Some(_) => return Err(ApiError(StatusCode::BAD_REQUEST, "kind must be A or D".into())),
+    };
+    let mut out = Vec::new();
+    for f in db::board(&s.app.pool, kind, now() - 15 * 60).await? {
+        out.push(view(&s.app, f).await?);
+    }
+    Ok(Json(out))
+}
+
+async fn flight(State(s): St, Path(key): Path<String>) -> ApiResult<FlightView> {
+    let f = db::flight(&s.app.pool, &key).await?.ok_or(ApiError(StatusCode::NOT_FOUND, "unknown flight".into()))?;
+    Ok(Json(view(&s.app, f).await?))
+}
+
+async fn evidence(State(s): St, Path(key): Path<String>) -> Result<Response, ApiError> {
+    let r = db::result(&s.app.pool, &key).await?.ok_or(ApiError(StatusCode::NOT_FOUND, "no result for this flight".into()))?;
+    let raw = db::snapshot(&s.app.pool, &r.evidence_sha256).await?.ok_or(ApiError(StatusCode::NOT_FOUND, "snapshot missing".into()))?;
+    let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+    Ok(Json(json!({
+        "evidence_sha256": r.evidence_sha256,
+        "evidence_hash": r.evidence_hash,
+        "signed_value": r.value,
+        "signature": r.signature,
+        "verifier": s.app.signer.address(),
+        "raw": parsed,
+        "note": "evidence_hash = first 31 bytes (big-endian) of SHA-256 over the exact feed response bytes",
+    }))
+    .into_response())
+}
+
+#[derive(Deserialize)]
+struct RegisterBody {
+    canonical_id: String,
+}
+
+async fn register(State(s): St, ConnectInfo(peer): ConnectInfo<SocketAddr>, Json(body): Json<RegisterBody>) -> Result<(StatusCode, Json<FlightView>), ApiError> {
+    if !s.allow(peer.ip()) {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "too many registrations from this address; try later".into()));
+    }
+    match s.app.register(&body.canonical_id).await {
+        Ok(f) => {
+            let code = if f.reg_status.as_deref() == Some("confirmed") { StatusCode::OK } else { StatusCode::ACCEPTED };
+            Ok((code, Json(view(&s.app, f).await?)))
+        }
+        Err(RegisterError::NotFound) => Err(ApiError(StatusCode::NOT_FOUND, "flight not found in the feed".into())),
+        Err(RegisterError::Invalid(m)) => Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, m)),
+        Err(RegisterError::Chain(m)) => Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, m)),
+        Err(RegisterError::Internal(e)) => Err(e.into()),
+    }
+}
+
+impl HttpState {
+    fn allow(&self, ip: IpAddr) -> bool {
+        let limit = self.app.cfg.register_rate_per_ip_per_hour;
+        let mut map = self.limiter.lock().unwrap();
+        let hits = map.entry(ip).or_default();
+        hits.retain(|t| t.elapsed() < Duration::from_secs(3600));
+        if hits.len() >= limit {
+            return false;
+        }
+        hits.push(Instant::now());
+        true
+    }
+}
+
+async fn markets(State(s): St) -> ApiResult<Vec<MarketRow>> {
+    Ok(Json(db::markets(&s.app.pool).await?))
+}
+
+async fn market(State(s): St, Path(id): Path<i64>) -> ApiResult<MarketRow> {
+    // Read through to chain so the UI sees fresh pools right after a bet.
+    let m = s.app.refresh_market(id).await?.ok_or(ApiError(StatusCode::NOT_FOUND, "unknown market".into()))?;
+    Ok(Json(m))
+}
+
+#[derive(Serialize)]
+struct PositionView {
+    market_id: i64,
+    flight_key: String,
+    threshold_minutes: i64,
+    yes_amount: u64,
+    no_amount: u64,
+    claimed: bool,
+    market_state: i64,
+}
+
+async fn account(State(s): St, Path(address): Path<String>) -> ApiResult<serde_json::Value> {
+    if !address.starts_with("aleo1") || address.len() != 63 {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "not an Aleo address".into()));
+    }
+    let chain = &s.app.chain;
+    let balance = match chain.mapping("balances", &address).await? {
+        Some(v) => literal_u64(&v)?,
+        None => 0,
+    };
+    let mut positions = Vec::new();
+    for m in db::markets(&s.app.pool).await? {
+        let key = position_key(m.market_id as u64, &address)?;
+        if let Some(v) = chain.mapping("positions", &key).await? {
+            positions.push(PositionView {
+                market_id: m.market_id,
+                flight_key: m.flight_key.clone(),
+                threshold_minutes: m.threshold_minutes,
+                yes_amount: literal_u64(&struct_member(&v, "yes_amount")?)?,
+                no_amount: literal_u64(&struct_member(&v, "no_amount")?)?,
+                claimed: struct_member(&v, "claimed")? == "true",
+                market_state: m.state,
+            });
+        }
+    }
+    Ok(Json(json!({ "address": address, "balance": balance, "positions": positions })))
+}
+
+/// Cached proxy of adsb.lol aircraft around MSY (3 min cache, 45 s backoff on errors).
+async fn arrivals(State(s): St) -> Response {
+    const TTL: Duration = Duration::from_secs(180);
+    let mut cache = s.adsb.lock().await;
+    if let Some((at, v)) = &cache.snapshot
+        && at.elapsed() < TTL {
+            return Json(v.clone()).into_response();
+        }
+    let stale = |c: &AdsbCache| match &c.snapshot {
+        Some((_, v)) => {
+            let mut v = v.clone();
+            v["stale"] = json!(true);
+            Json(v).into_response()
+        }
+        None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "Aircraft feed unavailable" }))).into_response(),
+    };
+    if cache.retry_at.is_some_and(|t| Instant::now() < t) {
+        return stale(&cache);
+    }
+    match fetch_adsb(&s.app.http, &s.app.cfg.adsb_url).await {
+        Ok(v) => {
+            cache.snapshot = Some((Instant::now(), v.clone()));
+            cache.retry_at = None;
+            ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "adsb.lol fetch failed");
+            cache.retry_at = Some(Instant::now() + Duration::from_secs(45));
+            stale(&cache)
+        }
+    }
+}
+
+async fn fetch_adsb(http: &reqwest::Client, url: &str) -> anyhow::Result<serde_json::Value> {
+    let payload: serde_json::Value = http.get(url).timeout(Duration::from_millis(8500)).send().await?.error_for_status()?.json().await?;
+    let ac = payload.get("ac").and_then(|a| a.as_array()).ok_or_else(|| anyhow::anyhow!("adsb.lol did not return aircraft"))?;
+    const KEEP: &[&str] = &["hex", "flight", "lon", "lat", "alt_baro", "dst", "dir", "track", "seen_pos", "baro_rate", "geom_rate"];
+    let aircraft: Vec<serde_json::Value> = ac
+        .iter()
+        .map(|row| serde_json::Value::Object(KEEP.iter().filter_map(|k| row.get(*k).map(|v| (k.to_string(), v.clone()))).collect()))
+        .collect();
+    Ok(json!({ "aircraft": aircraft, "fetchedAt": chrono::Utc::now().timestamp_millis() }))
+}

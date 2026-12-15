@@ -25,3 +25,24 @@ Every leg must win for the paper contract to pay $1. A cancelled or diverted leg
 ## Verification
 
 Run `node --test runway-markets.test.mjs` to verify quote changes, settlement boundaries, feed outages, refunds, and persistence using provider-shaped fixtures.
+
+## On-chain markets (Aleo testnet, in progress)
+
+A separate track settles play-money markets on **Aleo testnet**. It uses the free MSY flight-status feed (`flymsy.com`) and covers both arrivals and departures. A verifier key signs what the board reported, and the contract computes each outcome on-chain. The UI above isn't wired to it yet. `chain.js` has the Shield/Leo wallet bridge for that integration.
+
+| Part | Where |
+|---|---|
+| Specs and shared formats | `docs/` (start with `00-overview.md`) |
+| Leo contract: registration, results and stub parimutuel markets | `contracts/flight_markets/`, deploy steps in `contracts/DEPLOY.md` |
+| Publisher service (Rust): polls the feed, signs, submits, settles, serves a JSON API | `publisher/` (see its README) |
+
+Use Nix for the toolchain: `direnv allow` or `nix-shell`. That provides Rust, SQLite and Python, and fetches the prebuilt Leo 4.5 into `.tools/bin`.
+
+```sh
+cd publisher && cp .env.example .env   # set VERIFIER_PRIVATE_KEY
+cargo run -- serve                     # API on http://127.0.0.1:4180/
+
+(cd contracts/flight_markets && leo test)   # contract tests
+(cd publisher && cargo test)                # unit + service tests, cross-checked against the leo CLI
+scripts/e2e-devnode.sh                      # full flow on a local leo devnode
+```

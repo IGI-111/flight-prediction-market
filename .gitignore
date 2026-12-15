@@ -2,3 +2,13 @@
 .runway-market-state.json.tmp
 .env
 .env.*
+!.env.example
+.direnv/
+.tools/
+target/
+*.db
+*.db-shm
+*.db-wal
+contracts/**/build/
+contracts/**/outputs/
+.e2e/

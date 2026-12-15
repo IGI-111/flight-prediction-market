@@ -1,0 +1,42 @@
+# Deploying `flight_markets.aleo` to Aleo testnet
+
+Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo root), which provides Leo 4.5.
+
+1. **Accounts.** Use `leo account new` twice: once for the **verifier** (signs flight data; its key goes in the publisher's `VERIFIER_PRIVATE_KEY`) and once for the **deployer/admin**. Fund the deployer, and the publisher's fee payer, from <https://faucet.aleo.org>.
+
+2. **Build and test.**
+   ```sh
+   cd contracts/flight_markets
+   leo build && leo test
+   ```
+
+3. **Deploy.** Program names are global. If `flight_markets.aleo` is taken, deploy under another name with `--rename`, and set `PROGRAM_ID` to match in the publisher.
+   ```sh
+   PRIVATE_KEY=<deployer key> leo deploy --broadcast --network testnet \
+     --endpoint https://api.explorer.provable.com/v1 [--rename flight_markets_<suffix>.aleo]
+   ```
+   The program is `@noupgrade`, so a fix means deploying under a new name.
+
+4. **Initialise.** The caller becomes admin. The second argument receives the 2% fees.
+   ```sh
+   PRIVATE_KEY=<deployer key> leo execute init <verifier address> <fee recipient address> \
+     --broadcast --network testnet --endpoint https://api.explorer.provable.com/v1
+   ```
+   Check it with `curl https://api.explorer.provable.com/v1/testnet/program/<program>/mapping/config/0u8`, which should return the verifier address.
+
+5. **Signature round-trip** (the service signs, the contract verifies):
+   ```sh
+   cd publisher && cargo run -- roundtrip
+   ```
+
+6. Record the program id, the verifier address and the deploy tx id here.
+
+| Network | Program id | Verifier | Deploy tx |
+|---|---|---|---|
+| testnet | _tbd_ | _tbd_ | _tbd_ |
+
+Rotate the verifier with `set_verifier <new address>` from the admin account.
+
+## Regenerating the signed test fixtures
+
+`leo test` can't sign, so `tests/gen_tests.py` signs fixtures with throwaway keys through `leo account sign` and writes both test programs: `python3 tests/gen_tests.py`.
