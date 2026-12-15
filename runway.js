@@ -3,6 +3,7 @@ const $$ = (selector) => [...document.querySelectorAll(selector)];
 const icon = (name) => `<svg aria-hidden="true"><use href="#${name.startsWith("i-") ? name : "i-" + name}"/></svg>`;
 const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
 const count = new Intl.NumberFormat("en-US");
+const signedDollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD", signDisplay:"exceptZero"});
 const money = (cents) => dollars.format(cents / 100);
 const utc = (time) => new Date(time).toISOString().slice(11, 19) + " UTC";
 const minute = 60000;
@@ -23,12 +24,12 @@ const flights = [
 const storageKey = "runway-paper-markets-v1";
 const freshAccount = () => ({epoch:Date.now(), trades:[]});
 
-function readAccount() {
+function readAccount(fallback = freshAccount()) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (Number.isFinite(saved?.epoch) && saved.epoch <= Date.now() && Array.isArray(saved.trades)) return saved;
   } catch {}
-  return freshAccount();
+  return fallback;
 }
 let account = readAccount();
 function saveAccount() {
@@ -37,6 +38,17 @@ function saveAccount() {
 }
 saveAccount();
 
+// Paper positions live in browser storage. Serialize writes between tabs when locks are available.
+function updateAccount(change) {
+  const apply = () => {
+    account = readAccount(account);
+    const changed = change();
+    if (changed) saveAccount();
+    return changed;
+  };
+  return navigator.locks ? navigator.locks.request(storageKey, apply) : Promise.resolve(apply());
+}
+
 let selectedFlight = flights[0];
 let selectedPaper = selectedFlight;
 let marketSource = "demo";
@@ -44,6 +56,7 @@ let sourceSelected = false;
 let liveMarkets = {status:"connecting", updatedAt:null, flights:[], settlements:{}};
 let submitting = false;
 let marketRequest = 0;
+const pendingCloses = new Set();
 const marketFlights = () => marketSource === "live" ? liveMarkets.flights : flights;
 const keyFor = (flight) => flight?.key ?? flight?.id;
 const landingTime = new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago", hour:"numeric", minute:"2-digit", timeZoneName:"short"});
@@ -117,16 +130,19 @@ function settlesAt(trade) {
   return account.epoch + trade.cycle * cycleDuration + (flight?.arrives ?? 0) * minute;
 }
 function resultFor(trade) {
+  if (trade.closed) {
+    return {status:"closed", label:"Closed", payout:trade.closed.price * trade.quantity};
+  }
   const resolution = trade.key ? trade.resolution ?? liveMarkets.settlements[trade.key] :
     Date.now() >= settlesAt(trade) ? {status:"landed",delayMs:flights.find((flight) => flight.id === trade.flight).delay * minute} : null;
-  if (!resolution) return {label:"Open", payout:0};
-  if (resolution.status === "void") return {label:"Voided · Refunded", payout:trade.cost};
+  if (!resolution) return {status:"open", label:"Open", payout:0};
+  if (resolution.status === "void") return {status:"void", label:"Voided · Refunded", payout:trade.cost};
   const delay = resolution.delayMs / minute;
   const result = trade.key ? (trade.market === "ontime" ? resolution.overWins.ontime : resolution.overWins[trade.market][trade.line]) :
     trade.market === "ontime" ? Math.abs(delay) <= 5 : (trade.market === "early" ? -delay : delay) > trade.line;
   const won = result === (trade.side === "over");
   const payout = won ? trade.quantity * 100 : 0;
-  return {label:won ? `Won ${money(payout)}` : "Settled · $0.00", payout};
+  return {status:"settled", label:won ? `Won ${money(payout)}` : "Settled · $0.00", payout};
 }
 function balance() {
   return 100000 + account.trades.reduce((sum, trade) => sum - trade.cost + resultFor(trade).payout, 0);
@@ -233,14 +249,136 @@ function renderTicket(clock) {
   setPressed("[data-market]", "market", market);
 }
 
+function tradeOutcome(trade) {
+  if (trade.market === "ontime") return (trade.side === "over" ? "Yes" : "No") + " · On time";
+  return `${trade.side === "over" ? "Over" : "Under"} ${trade.line}m ${trade.market}`;
+}
+
+function contractPrice(trade, offered) {
+  return offered === null ? null : trade.side === "over" ? offered : 100 - offered;
+}
+
+function positionPrice(trade, clock) {
+  if (resultFor(trade).status !== "open") return null;
+  const flight = trade.key ? liveMarkets.flights.find((item) => item.key === trade.key) :
+    flights.find((item) => item.id === trade.flight && trade.cycle === clock.cycle);
+  if (!tradable(flight, clock.elapsed)) return null;
+  return contractPrice(trade, quote(flight, trade.market, trade.line, clock.elapsed));
+}
+
+function profitClass(cents) { return cents > 0 ? "gain" : cents < 0 ? "loss" : ""; }
+function profit(cents) { return signedDollars.format(cents / 100); }
+function idForTrade(trade, index) { return trade.id ?? "legacy-" + index; }
+const positionList = $("#position-list");
+let positionMarkup = "";
+
+function renderPositions(clock) {
+  const open = account.trades.map((trade,index) => ({trade, id:idForTrade(trade,index)}))
+    .filter(({trade}) => resultFor(trade).status === "open").reverse();
+  const quoteData = open.map(({trade,id}) => ({trade,id,price:positionPrice(trade,clock)}));
+  const summary = $("#open-position-pnl");
+  const fullyPriced = quoteData.every(({price}) => price !== null);
+  const totalProfit = quoteData.reduce((sum, {trade,price}) => sum + (price === null ? 0 : trade.quantity * price - trade.cost), 0);
+  setText("#open-position-count",open.length);
+  $("#open-position-total").hidden = open.length === 0;
+  summary.className = fullyPriced ? profitClass(totalProfit) : "";
+  summary.textContent = fullyPriced ? profit(totalProfit) : "—";
+
+  const markup = quoteData.map(({trade,id,price}) => {
+    const value = price === null ? null : price * trade.quantity;
+    const change = value === null ? null : value - trade.cost;
+    const pending = pendingCloses.has(id);
+    const current = price === null ? "—" : price + "¢";
+    const entry = trade.cost / trade.quantity;
+    const action = price === null ? '<span class="position-paused">Quote unavailable</span>' :
+      `<button class="close-position" type="button" data-close-position="${id}" data-price="${price}" aria-label="Close ${trade.flight} ${tradeOutcome(trade)} position" ${pending ? "disabled" : ""}>${pending ? "Closing…" : "Close"}</button>`;
+    return `<article class="position-list-row" aria-label="${trade.flight} ${tradeOutcome(trade)}">
+      <div class="position-identity"><strong>${trade.flight}</strong><small>${tradeOutcome(trade)} · ${trade.quantity} ${trade.quantity === 1 ? "contract" : "contracts"} · ${trade.key ? "Live flight" : "Demo"}</small></div>
+      <dl class="position-mark">
+        <div><dt>Entry odds</dt><dd>${entry}¢</dd></div>
+        <div><dt>Current odds</dt><dd>${current}</dd></div>
+        <div><dt>Value</dt><dd>${value === null ? "—" : money(value)}</dd></div>
+        <div><dt>Unrealized P&amp;L</dt><dd class="${change === null ? "" : profitClass(change)}">${change === null ? "—" : profit(change)}</dd></div>
+      </dl>
+      ${action}
+    </article>`;
+  }).join("") || '<p class="portfolio-empty">Open a paper trade to track its odds and value here.</p>';
+  if (markup === positionMarkup) return;
+  const focused = positionList.contains(document.activeElement) ? document.activeElement.dataset.closePosition : null;
+  positionList.innerHTML = markup;
+  positionMarkup = markup;
+  if (focused) {
+    const next = [...positionList.querySelectorAll("button")].find((button) => button.dataset.closePosition === focused && !button.disabled);
+    (next ?? $("#open-positions-title")).focus({preventScroll:true});
+  }
+}
+
 function renderPortfolio() {
   $("#positions").innerHTML = account.trades.slice().reverse().map((trade) => {
-    const outcome = trade.market === "ontime" ? (trade.side === "over" ? "Yes" : "No") + " · On time" :
-      `${trade.side === "over" ? "Over" : "Under"} ${trade.line}m ${trade.market}`;
-    const result = resultFor(trade).label;
-    return `<div class="position"><div><b>${trade.flight}</b><small>${outcome} · ${trade.quantity} contracts · ${trade.key ? "Live flight" : "Demo"}</small></div><div><b>${result}</b><small>Cost ${money(trade.cost)}</small></div></div>`;
+    const result = resultFor(trade);
+    const moneyDetails = result.status === "open" ? `Cost ${money(trade.cost)}` :
+      `<span class="${profitClass(result.payout - trade.cost)}">${profit(result.payout - trade.cost)} realized P&amp;L</span>`;
+    const label = result.status === "closed" ? `Closed · ${money(result.payout)}` : result.label;
+    return `<div class="position"><div><b>${trade.flight}</b><small>${tradeOutcome(trade)} · ${trade.quantity} contracts · ${trade.key ? "Live flight" : "Demo"}</small></div><div><b>${label}</b><small>${moneyDetails}</small></div></div>`;
   }).join("") || '<p class="portfolio-empty">Your paper positions will appear here.</p>';
 }
+
+async function fetchContractQuote(trade) {
+  const params = new URLSearchParams({flight:trade.key, type:trade.market, line:trade.line});
+  const response = await fetch("/api/market-quote?" + params, {signal:AbortSignal.timeout(15000)});
+  if (!response.ok) throw new Error("Quote unavailable");
+  const {price} = await response.json();
+  if (price !== null && (!Number.isInteger(price) || price < 1 || price > 99)) throw new Error("Invalid quote");
+  return contractPrice(trade, price);
+}
+
+function positionFeedback(message) {
+  const feedback = $("#position-feedback");
+  feedback.textContent = message;
+  feedback.hidden = !message;
+}
+
+positionList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-close-position]");
+  if (!button) return;
+  const id = button.dataset.closePosition;
+  if (pendingCloses.has(id)) return;
+  const trade = account.trades.find((item,index) => idForTrade(item,index) === id);
+  if (!trade) return;
+  const shownPrice = positionPrice(trade,demoClock());
+  if (shownPrice !== Number(button.dataset.price)) {
+    renderPositions(demoClock());
+    return positionFeedback(shownPrice === null ? "This position cannot be closed without an active quote." :
+      "The odds moved. Review the updated value before closing.");
+  }
+
+  pendingCloses.add(id);
+  positionFeedback("");
+  renderPositions(demoClock());
+  try {
+    if (trade.key) {
+      const verified = await fetchContractQuote(trade);
+      if (verified !== shownPrice) {
+        await loadMarkets();
+        return positionFeedback(verified === null ? "Closing is paused for this position." : "The odds moved. Review the updated value before closing.");
+      }
+    }
+    const changed = await updateAccount(() => {
+      const current = account.trades.find((item,index) => idForTrade(item,index) === id);
+      if (!current || positionPrice(current,demoClock()) !== shownPrice) return false;
+      current.closed = {price:shownPrice, at:Date.now()};
+      return true;
+    });
+    positionFeedback(changed ?
+      `${trade.flight} closed for ${money(shownPrice * trade.quantity)}. Realized P&L ${profit(shownPrice * trade.quantity - trade.cost)}.` :
+      "This position or quote has changed. Review your open positions.");
+  } catch {
+    positionFeedback("The close quote could not be verified. Try again when quotes are available.");
+  } finally {
+    pendingCloses.delete(id);
+    render();
+  }
+});
 
 function showTicketError(message = "") {
   const error = $("#ticket-error");
@@ -318,39 +456,46 @@ $("#trade-form").addEventListener("submit", async (event) => {
   if (!tradable(flight,clock.elapsed)) return showTicketError("Trading is paused for this flight.");
   const quantity = contracts.valueAsNumber;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) return showTicketError("Enter 1–10,000 whole contracts.");
-  const trade = {flight:flight.id, cycle:clock.cycle, market, line, side, quantity};
-  const offered = quote(flight, market, line, clock.elapsed);
-  if (isLiveMarket(flight)) {
-    trade.key = flight.key;
-    submitting = true;
-    renderTicket(clock);
-    try {
-      const params = new URLSearchParams({flight:flight.key, type:trade.market, line:trade.line});
-      const response = await fetch("/api/market-quote?" + params, {signal:AbortSignal.timeout(15000)});
-      if (!response.ok) throw new Error("Quote unavailable");
-      const {price} = await response.json();
-      if (price !== offered) {
+  const trade = {id:crypto.randomUUID(), flight:flight.id, cycle:clock.cycle, market, line, side, quantity};
+  const entryPrice = contractPrice(trade,quote(flight,market,line,clock.elapsed));
+  if (entryPrice === null) return showTicketError("Trading is paused for this flight.");
+  trade.cost = quantity * entryPrice;
+  if (isLiveMarket(flight)) trade.key = flight.key;
+
+  submitting = true;
+  renderTicket(clock);
+  try {
+    if (trade.key) {
+      const price = await fetchContractQuote(trade);
+      if (price !== entryPrice) {
         await loadMarkets();
         return showTicketError(price === null ? "Trading is paused for this flight." : "Odds moved. Review the new price and submit again.");
       }
-    } catch {
-      return showTicketError("The live quote could not be verified. Try again once the feed is back.");
-    } finally {
-      submitting = false;
-      renderTicket(demoClock());
     }
+    const accepted = await updateAccount(() => {
+      const current = demoClock();
+      const marketFlight = trade.key ? liveMarkets.flights.find((item) => item.key === trade.key) : flight;
+      if (!tradable(marketFlight,current.elapsed) || (!trade.key && trade.cycle !== current.cycle) ||
+          entryPrice !== contractPrice(trade,quote(marketFlight,trade.market,trade.line,current.elapsed)) || trade.cost > balance()) return false;
+      account.trades.push(trade);
+      return true;
+    });
+    if (!accepted) {
+      return showTicketError(trade.cost > balance() ? "Your paper balance is too low for this trade." : "This market or quote has changed. Review the ticket and try again.");
+    }
+    showTicketError();
+    positionFeedback("");
+    const toast = $("#toast");
+    toast.innerHTML = `${icon("i-check")} Paper trade placed · ${quantity} ${quantity === 1 ? "contract" : "contracts"} on ${flight.id}`;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
+  } catch {
+    showTicketError(trade.key ? "The live quote could not be verified. Try again once the feed is back." : "The paper trade could not be saved. Try again.");
+  } finally {
+    submitting = false;
+    render();
   }
-  trade.cost = quantity * (trade.side === "over" ? offered : 100 - offered);
-  if (trade.cost > balance()) return showTicketError("Your paper balance is too low for this trade.");
-  account.trades.push(trade);
-  saveAccount();
-  showTicketError();
-  renderTicket(clock);
-  const toast = $("#toast");
-  toast.innerHTML = `${icon("i-check")} Paper trade placed · ${quantity} ${quantity === 1 ? "contract" : "contracts"} on ${flight.id}`;
-  toast.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 4500);
 });
 window.addEventListener("storage", (event) => {
   if (event.key === storageKey) { account = readAccount(); render(); }
@@ -723,15 +868,13 @@ async function loadMarkets() {
     if (!Array.isArray(snapshot.flights)) throw new Error("Invalid market snapshot");
     if (request !== marketRequest) return;
     liveMarkets = snapshot;
-    let changed = false;
-    for (const trade of account.trades) {
-      const resolution = trade.key && snapshot.settlements[trade.key];
-      if (resolution && !trade.resolution) {
-        trade.resolution = resolution;
-        changed = true;
-      }
-    }
-    if (changed) saveAccount();
+    const needsResolution = (trade) => !trade.closed && !trade.resolution && trade.key && snapshot.settlements[trade.key];
+    if (account.trades.some(needsResolution)) await updateAccount(() => {
+      const pending = account.trades.filter(needsResolution);
+      for (const trade of pending) trade.resolution = snapshot.settlements[trade.key];
+      return pending.length > 0;
+    });
+    if (request !== marketRequest) return;
     if (!sourceSelected && marketSource === "demo" && snapshot.status === "live" && snapshot.flights.length) {
       chooseMarketSource("live");
       return;
@@ -753,6 +896,7 @@ function render() {
   const clock = demoClock();
   renderBoard(clock);
   renderTicket(clock);
+  renderPositions(clock);
   renderRadar(clock);
   if ($("#portfolio").open) renderPortfolio();
 }
