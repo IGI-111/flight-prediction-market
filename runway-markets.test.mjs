@@ -96,3 +96,61 @@ test("missing provider credentials keep live odds disabled", async () => {
   assert.equal((await feed.snapshot()).status,"unconfigured");
   assert.equal(await feed.quote(key,"late",30),null);
 });
+
+test("bundle entry quotes require every eligible flight of one airline", async () => {
+  const second = {...incoming, fa_flight_id:"DAL700-1765821600-airline-0002", ident_icao:"DAL700"};
+  const third = {...incoming, fa_flight_id:"DAL701-1765821600-airline-0003", ident_icao:"DAL701"};
+  const united = {...incoming, fa_flight_id:"UAL610-1765821600-airline-0004", ident_icao:"UAL610"};
+  const quotes = createMarketFeed({
+    apiKey:"fixture", clock:() => start,
+    fetcher:async () => Response.json({scheduled_arrivals:[incoming,second,third,united],arrivals:[]})
+  });
+  const dal = [key,second.fa_flight_id,third.fa_flight_id];
+  const over = await quotes.quote(key,"late",30);
+  assert.deepEqual(await quotes.bundleQuote(dal,"delta","late",30,"over",false),[over,over,over]);
+  assert.deepEqual(await quotes.bundleQuote(dal,"delta","late",30,"under",false),[100-over,100-over,100-over]);
+  assert.equal(await quotes.bundleQuote(dal.slice(0,2),"delta","late",30,"over",false),null);
+  assert.equal(await quotes.bundleQuote([key,key],"delta","late",30,"over",false),null);
+  assert.equal(await quotes.bundleQuote([key,united.fa_flight_id],"delta","late",30,"over",false),null);
+});
+
+test("bundle exit keeps winning landed legs at 100% and pauses when an open leg is unquoted", async () => {
+  let now = start;
+  const second = {
+    ...incoming, fa_flight_id:"DAL700-1765821600-airline-0002", ident_icao:"DAL700",
+    scheduled_on:iso(start + 135 * minute), estimated_on:iso(start + 165 * minute)
+  };
+  let data = {scheduled_arrivals:[incoming,second],arrivals:[]};
+  const quotes = createMarketFeed({apiKey:"fixture",clock:() => now,fetcher:async () => Response.json(data)});
+  await quotes.snapshot();
+  const keys = [key,second.fa_flight_id];
+  now += 80 * minute;
+  data = {scheduled_arrivals:[second],arrivals:[{...incoming,actual_on:iso(now)}]};
+  const secondQuote = await quotes.quote(second.fa_flight_id,"late",30);
+  assert.deepEqual(await quotes.bundleQuote(keys,"delta","late",30,"over",true),[100,secondQuote]);
+  assert.equal(await quotes.bundleQuote(keys,"delta","late",30,"under",true),null);
+  assert.equal(await quotes.bundleQuote(keys,"delta","late",30,"over",false),null);
+  now += minute;
+  data = {scheduled_arrivals:[],arrivals:[]};
+  assert.equal(await quotes.bundleQuote(keys,"delta","late",30,"over",true),null);
+});
+
+test("a custom parlay verifies different outcomes across airlines with one pick per flight", async () => {
+  const united = {...incoming, fa_flight_id:"UAL610-1765821600-airline-0004", ident_icao:"UAL610"};
+  const american = {...incoming, fa_flight_id:"AAL1834-1765821600-airline-0005", ident_icao:"AAL1834"};
+  const feed = createMarketFeed({
+    apiKey:"fixture", clock:() => start,
+    fetcher:async () => Response.json({scheduled_arrivals:[incoming,united,american],arrivals:[]})
+  });
+  const first = {key,type:"late",threshold:15,side:"over"};
+  const second = {key:united.fa_flight_id,type:"early",threshold:30,side:"under"};
+  const third = {key:american.fa_flight_id,type:"ontime",threshold:30,side:"over"};
+  const expected = [
+    await feed.quote(first.key,first.type,first.threshold),
+    100 - await feed.quote(second.key,second.type,second.threshold),
+    await feed.quote(third.key,third.type,third.threshold)
+  ];
+  assert.deepEqual(await feed.parlayQuote([first,second,third],false),expected);
+  assert.equal(await feed.parlayQuote([first,{...first,side:"under"}],false),null);
+  assert.equal(await feed.parlayQuote([first,{...second,threshold:17}],false),null);
+});

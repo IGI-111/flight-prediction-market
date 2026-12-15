@@ -81,7 +81,7 @@
               <button class="icon-button" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
               <button class="icon-button" type="button" data-reset-map aria-label="Reset map view" title="Reset map view"><svg><use href="#i-target"/></svg></button>
             </div>
-            <div class="map-legend"><span><i class="tracked"></i><span id="primary-legend">Selected route</span></span><span><i class="traffic"></i><span id="secondary-legend">Paper flights</span></span></div>
+            <div class="map-legend" aria-label="Aircraft by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span id="other-traffic-legend" hidden><i class="traffic"></i>Other</span></div>
             <small class="map-credit">Natural Earth · U.S. Census</small>
           </div>
           <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry"></div>
@@ -91,6 +91,11 @@
           <div class="market-heading"><div><h2 id="market-title">Flight board</h2><p id="market-feed-status">New Orleans arrivals · Demo odds</p></div>
             <label class="status-control"><span class="sr-only">Flight status</span><select id="status-filter"><option value="all">All statuses</option><option value="airborne">In flight</option><option value="scheduled">Scheduled</option><option value="arrived">Arrived</option><option value="void">Voided</option></select><svg><use href="#i-chevron"/></svg></label>
           </div>
+          <div class="board-tabs" role="tablist" aria-label="Market views">
+            <button id="board-tab-flights" type="button" role="tab" aria-selected="true" aria-controls="board-flights" data-board-tab="flights">Flights</button>
+            <button id="board-tab-bundles" type="button" role="tab" aria-selected="false" aria-controls="board-bundles" data-board-tab="bundles" tabindex="-1">Bundles</button>
+            <button id="board-tab-parlays" type="button" role="tab" aria-selected="false" aria-controls="board-parlays" data-board-tab="parlays" tabindex="-1">Parlays</button>
+          </div>
           <div class="market-sources" aria-label="Flight board data"><button type="button" data-market-source="demo" aria-pressed="true">Demo flights</button><button type="button" data-market-source="live" aria-pressed="false">Live flights</button></div>
           <div class="filters" id="airline-filters" aria-label="Filter by airline">
             <button type="button" data-airline="all" aria-pressed="true">All airlines</button>
@@ -98,11 +103,16 @@
             <button type="button" data-airline="united" aria-pressed="false"><svg class="united"><use href="#i-united"/></svg>United</button>
             <button type="button" data-airline="american" aria-pressed="false"><svg class="american"><use href="#i-american"/></svg>American</button>
           </div>
-          <div class="flight-table-wrap">
+          <div class="flight-table-wrap" id="board-flights" role="tabpanel" aria-labelledby="board-tab-flights">
             <table class="flight-table">
               <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Arrival delay</th><th scope="col">Delay line</th><th scope="col">Market prices</th></tr></thead>
               <tbody id="flight-board"></tbody>
             </table>
+          </div>
+          <div id="board-bundles" class="board-combined" role="tabpanel" aria-labelledby="board-tab-bundles" hidden></div>
+          <div id="board-parlays" class="board-combined" role="tabpanel" aria-labelledby="board-tab-parlays" hidden>
+            <div class="parlay-board-heading"><p id="parlay-board-count"></p><button id="parlay-board-review" type="button" class="close-position">Review parlay <svg><use href="#i-arrow"/></svg></button></div>
+            <div id="parlay-board-flights" class="parlay-board-flights"></div>
           </div>
         </section>
 
@@ -118,8 +128,24 @@
       <aside class="side-column" aria-label="Market details and trade ticket">
         <section class="ticket panel" id="ticket" aria-labelledby="ticket-title">
           <div class="ticket-heading"><h2 id="ticket-title" tabindex="-1">Trade ticket</h2><span class="ticket-tag">USD</span></div>
+          <div class="ticket-scope market-types" aria-label="Bet type">
+            <button type="button" data-ticket-scope="flight" aria-pressed="true">Single flight</button>
+            <button type="button" data-ticket-scope="bundle" aria-pressed="false">Airline bundle</button>
+            <button type="button" data-ticket-scope="parlay" aria-pressed="false">Parlay</button>
+          </div>
           <div id="ticket-flight" class="ticket-flight"></div><p id="quote-status" class="quote-status"></p>
           <form id="trade-form">
+            <div id="bundle-fields" class="field bundle-fields" hidden>
+              <label for="bundle-airline">Airline</label>
+              <div class="select-wrap"><select id="bundle-airline"><option value="delta">Delta Air Lines</option><option value="united">United Airlines</option><option value="american">American Airlines</option></select><svg><use href="#i-chevron"/></svg></div>
+              <div class="bundle-legs"><span id="bundle-leg-count"></span><div id="bundle-leg-list"></div></div>
+              <button id="new-bundle" class="close-position" type="button" hidden>Build a new bundle</button>
+            </div>
+            <div id="parlay-fields" class="field parlay-fields" hidden>
+              <div class="parlay-heading"><span id="parlay-leg-count"></span><button id="parlay-find-flight" class="close-position" type="button">Choose a flight</button></div>
+              <ul id="parlay-legs" class="parlay-legs"></ul>
+              <button id="new-parlay" class="close-position" type="button" hidden>Build a new parlay</button>
+            </div>
             <div class="market-types" id="market-types" aria-label="Market type"><button type="button" data-market="late" aria-pressed="true">Late</button><button type="button" data-market="ontime" aria-pressed="false">On time</button><button type="button" data-market="early" aria-pressed="false">Early</button></div>
             <div class="field" id="line-field">
               <label for="delay-line" id="line-label">Late by</label>
@@ -129,6 +155,7 @@
               <button class="side over" type="button" data-choice="over" aria-pressed="true"><span id="over-label">Over</span><strong id="over-price">64¢</strong></button>
               <button class="side under" type="button" data-choice="under" aria-pressed="false"><span id="under-label">Under</span><strong id="under-price">36¢</strong></button>
             </div>
+            <button id="parlay-add" class="close-position parlay-add" type="button"><svg><use href="#i-plus"/></svg> Add pick to parlay</button>
             <div class="field quantity-field">
               <div class="field-label"><label for="contracts">Contracts</label><span>Available <b id="ticket-balance">$1,000.00</b></span></div>
               <div class="amount"><button id="subtract-contract" type="button" aria-label="Remove one contract">−</button><input id="contracts" type="number" value="10" min="1" max="10000" step="1" inputmode="numeric" required><button id="add-contract" type="button" aria-label="Add one contract">+</button></div>
@@ -136,11 +163,12 @@
             <div class="ticket-totals">
               <div><span>Total cost</span><strong id="ticket-cost">$6.40</strong></div>
               <div><span>Payout if correct</span><strong class="payout" id="ticket-payout">$10.00</strong></div>
+              <div id="bundle-multiplier-row" hidden><span>Potential return</span><strong class="payout" id="bundle-multiplier">—</strong></div>
             </div>
             <p id="ticket-error" role="alert" hidden></p>
             <button type="submit" class="trade-button">Place paper trade <svg><use href="#i-arrow"/></svg></button>
           </form>
-          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Live flight contracts settle on reported MSY runway touchdown against the schedule locked when the flight market opens. Cancellations and diversions are refunded. Demo contracts settle on their simulated arrival. On time is within five minutes of schedule, inclusive. For late and early markets, Over means more minutes late or early than the chosen line. Under includes the line itself. Each winning contract pays $1 in paper funds.</p></details>
+          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Live flight contracts settle on reported MSY runway touchdown against the schedule locked when the flight market opens. Cancellations and diversions are refunded. Demo contracts settle on their simulated arrival. On time is within five minutes of schedule, inclusive. For late and early markets, Over means more minutes late or early than the chosen line. Under includes the line itself. Each winning contract pays $1 in paper funds.</p><p>Airline bundles include every eligible MSY flight for that airline on the selected board. Custom parlays let you select flights and outcomes across airlines. Every leg must win. A cancelled or diverted leg refunds the position. Combined quotes multiply estimated leg probabilities and use a 1¢ minimum price. Shared delays can affect several flights at once.</p></details>
         </section>
         <section class="updates panel" aria-labelledby="update-title">
           <div class="update-heading"><h2 id="update-title">Approaching MSY</h2><a class="feed-source" href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol <svg><use href="#i-up-right"/></svg></a></div>

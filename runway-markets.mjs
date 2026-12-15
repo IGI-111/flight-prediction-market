@@ -183,5 +183,37 @@ export function createMarketFeed({apiKey, stateFile, pollMs = minute, fetcher = 
     const flight = store.get(key);
     return isTradable(flight, clock()) ? priceMarket(flight,type,threshold,updatedAt) : null;
   }
-  return {ensureCurrent, snapshot, quote};
+  async function combinationQuote(picks, closing, airline) {
+    const keys = picks.map((pick) => pick.key);
+    if (keys.length < 2 || new Set(keys).size !== keys.length || picks.some(({type,threshold,side}) =>
+      !quoteTypes.includes(type) || (type !== "ontime" && !quoteLines.includes(threshold)) ||
+      (side !== "over" && side !== "under"))) return null;
+    await ensureCurrent();
+    const now = clock();
+    const legs = keys.map((key) => store.get(key));
+    if (legs.some((leg) => !leg || (airline && leg.airline !== airline))) return null;
+    if (closing && !legs.some((leg) => isTradable(leg,now))) return null;
+    if (!closing && airline) {
+      const eligible = [...store.values()].filter((flight) => flight.airline === airline && isTradable(flight,now));
+      if (eligible.length !== keys.length) return null;
+    }
+    const prices = legs.map((leg,index) => {
+      const {type,threshold,side} = picks[index];
+      if (isTradable(leg,now)) {
+        const over = priceMarket(leg,type,threshold,updatedAt);
+        return side === "over" ? over : 100 - over;
+      }
+      if (closing && leg.status === "landed" &&
+          outcomeWins(type,threshold,leg.actualOn - leg.scheduledOn) === (side === "over")) return 100;
+      return null;
+    });
+    return prices.some((price) => price === null) ? null : prices;
+  }
+
+  function bundleQuote(keys, airline, type, threshold, side, closing) {
+    if (!Object.values(carriers).some(([name]) => name === airline)) return null;
+    return combinationQuote(keys.map((key) => ({key,type,threshold,side})),closing,airline);
+  }
+
+  return {ensureCurrent, snapshot, quote, bundleQuote, parlayQuote:combinationQuote};
 }

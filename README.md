@@ -14,7 +14,13 @@ Set `FLIGHTAWARE_API_KEY` in the server environment and restart. The key stays o
 
 Runway prices contracts from the current runway ETA relative to the scheduled touchdown time. A flight's scheduled touchdown is fixed when the market first appears. Trading closes three minutes before the earliest observed ETA and pauses when the feed is unavailable. Touchdown settles against the fixed schedule in milliseconds. On time includes arrivals within five minutes early or late. Under includes the line itself. Cancelled or diverted flights refund paper positions.
 
-The server stores flight outcomes in `.runway-market-state.json` for 30 days. Set `RUNWAY_MARKET_STATE` to use another writable path. Browser storage holds paper trades and the theme preference. **Demo flights** remains available without a FlightAware key.
+The server stores flight outcomes in `.runway-market-state.json` for 30 days. Set `RUNWAY_MARKET_STATE` to use another writable path. Browser storage holds paper trades and the theme preference. **Demo flights** remains available without a FlightAware key. A fresh demo schedule opens as the last flight in the current set settles. Existing positions keep their original flight and settlement time.
+
+## Combined markets
+
+Use the **Bundles** or **Parlays** tab on the flight board to open the matching ticket. **Airline bundle** includes every eligible MSY arrival for the selected airline from the current Demo or Live board. Choose one outcome to apply to every flight. **Parlay** lets you add your chosen outcome for each of two or more flights, including flights from different airlines. Select a flight and outcome in the single-flight ticket, then use **Add pick to parlay**.
+
+Every leg must win for the paper contract to pay $1. A cancelled or diverted leg refunds the whole contract. Runway freezes the legs at purchase and estimates a combined quote by multiplying the individual leg probabilities, with a 1¢ minimum price. Flight delays can be correlated. Open positions show the updated bundle or parlay value and allow closing while a quote is available.
 
 ## Verification
 

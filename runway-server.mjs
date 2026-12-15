@@ -67,10 +67,20 @@ const server = createServer(async (req, res) => {
     res.end(req.method === "HEAD" ? undefined : JSON.stringify(data ?? {error:"Aircraft feed unavailable"}));
     return;
   }
-  if (path === "/api/markets" || path === "/api/market-quote") {
+  if (path === "/api/markets" || path === "/api/market-quote" || path === "/api/bundle-quote" || path === "/api/parlay-quote") {
     const query = url.searchParams;
-    const data = path === "/api/markets" ? await markets.snapshot() :
-      {price:await markets.quote(query.get("flight"),query.get("type"),Number(query.get("line")))};
+    const type = query.get("type");
+    const line = Number(query.get("line"));
+    const closing = query.get("closing") === "1";
+    const legs = query.getAll("leg");
+    const picks = path === "/api/parlay-quote" ? legs.map((entry) => {
+      const [key,type,threshold,side] = entry.split(":");
+      return {key,type,threshold:Number(threshold),side};
+    }) : [];
+    const data = path === "/api/markets" ? await markets.snapshot() : path === "/api/market-quote" ?
+      {price:await markets.quote(query.get("flight"),type,line)} : path === "/api/bundle-quote" ?
+      {prices:await markets.bundleQuote(legs,query.get("airline"),type,line,query.get("side"),closing)} :
+      {prices:await markets.parlayQuote(picks,closing)};
     res.writeHead(200, {"Content-Type":"application/json", "Cache-Control":"no-store"});
     res.end(req.method === "HEAD" ? undefined : JSON.stringify(data));
     return;
