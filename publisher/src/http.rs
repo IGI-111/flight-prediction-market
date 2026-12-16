@@ -10,14 +10,14 @@ use std::{
 use axum::{
     Json, Router,
     extract::{ConnectInfo, Path, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::Mutex as AsyncMutex;
-use tower_http::services::ServeFile;
+use tower_http::{services::ServeFile, set_header::SetResponseHeader};
 
 use crate::{
     chain::{literal_u64, struct_member},
@@ -45,6 +45,8 @@ const STATIC_FILES: &[(&str, &str)] = &[
     ("/runway.css", "runway.css"),
     ("/runway.js", "runway.js"),
     ("/chain.js", "chain.js"),
+    ("/runway-chain.js", "runway-chain.js"),
+    ("/runway-chain-math.mjs", "runway-chain-math.mjs"),
     ("/flight-map-data.js", "flight-map-data.js"),
     ("/runway.svg", "runway.svg"),
 ];
@@ -64,8 +66,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/markets/{id}", get(market))
         .route("/api/account/{address}", get(account))
         .route("/api/arrivals", get(arrivals));
+    // Revalidate on every load, so a browser never runs an old script against a new page.
     for (route, file) in STATIC_FILES {
-        r = r.route_service(route, ServeFile::new(static_dir.join(file)));
+        let file = ServeFile::new(static_dir.join(file));
+        r = r.route_service(route, SetResponseHeader::overriding(file, header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
     }
     r.with_state(state)
 }

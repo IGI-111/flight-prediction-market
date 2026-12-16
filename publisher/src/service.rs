@@ -344,7 +344,11 @@ impl App {
                 let height = self.chain.height().await?;
                 if height < close {
                     let avg = self.clock.avg_block_secs(self.chain.as_ref()).await;
-                    let wait = Duration::from_secs_f64(((close - height) as f64 * avg).clamp(10.0, 3600.0));
+                    let mut wait = Duration::from_secs_f64(((close - height) as f64 * avg).clamp(10.0, 3600.0));
+                    // A devnode's height can be advanced by hand, so look again soon.
+                    if self.cfg.aleo_devnet {
+                        wait = wait.min(Duration::from_secs(15));
+                    }
                     tracing::info!(flight = %row.canonical_id, height, close, ?wait, "result ready before close height; waiting");
                     self.enqueue_later(Job::Resolve(key.to_string()), wait);
                     return Ok(());
