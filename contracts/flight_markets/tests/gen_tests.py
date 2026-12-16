@@ -147,6 +147,14 @@ k = c(); tests.append(t("set_verifier_rotates_key",
 k = c(); tests.append(t("old_verifier_rejected",
                         [k.init(), k.call("set_verifier", OTHER), k.register(REG_A, SIG_A)], should_fail=True))
 k = c(); tests.append(t("set_verifier_before_init_fails", [k.call("set_verifier", OTHER)], should_fail=True))
+k = c(); tests.append(t("set_admin_hands_over",
+                        [k.init(), k.call("set_admin", OTHER)],
+                        f"            assert_eq({P}::config.get(1u8), {OTHER});\n"))
+k = c(); tests.append(t("old_admin_loses_rights",
+                        [k.init(), k.call("set_admin", OTHER), k.call("set_verifier", OTHER)], should_fail=True))
+k = c(); tests.append(t("set_admin_before_init_fails", [k.call("set_admin", OTHER)], should_fail=True))
+# The test program is not the account that deployed flight_markets, so it can't move the upgrade right.
+k = c(); tests.append(t("set_owner_by_non_owner_fails", [k.call("set_owner", OTHER)], should_fail=True))
 
 feed_tests, tests = tests, []
 

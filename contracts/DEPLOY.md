@@ -15,9 +15,9 @@ Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo
    PRIVATE_KEY=<deployer key> leo deploy --broadcast --network testnet \
      --endpoint https://api.explorer.provable.com/v1 [--rename flight_markets_<suffix>.aleo]
    ```
-   The program is upgradable by the account that deployed it: the constructor stores that address in `config[3]` and rejects an upgrade from anyone else. An upgrade can change function bodies and add functions, mappings and records; it cannot change existing ones' signatures or layouts.
+   The program is upgradable by the account in `config[3]`: the constructor stores the deployer there and rejects an upgrade deployed by anyone else. `set_owner <address>`, called by that account, moves the right. An upgrade can change function bodies and add functions, mappings and records; it cannot change existing ones' signatures or layouts. It costs about as much as the deployment.
    ```sh
-   PRIVATE_KEY=<deployer key> leo upgrade --broadcast --network testnet \
+   PRIVATE_KEY=<owner key> leo upgrade --broadcast --network testnet \
      --endpoint https://api.explorer.provable.com/v1
    ```
 
@@ -39,9 +39,11 @@ Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo
 |---|---|---|---|
 | testnet | `flight_markets.aleo` | `aleo1tsj6ljshv8dg86zypvncjxxyxy48zf2jy9hf657huxxt6pt0jgrsf23da7` | `at1ytsmgjnwzvwz698t7cj89uzmmd5uxf53sumnru8gv726q5dlmsqsaa60nj` (2026-12-16) |
 
+Edition 1 (upgrade `at1q4puzrugfzcw58exylu3heah85l3z39rgklpuky2z20gqky56cqs8cm32c`, 2026-12-16) added `set_admin` and `set_owner`. Admin and upgrade owner on testnet are now `aleo1enur6fej5tdz50gcl53nlrwvn9spa4n05gswzwqf94rk7w2xvsxq5aljsa`.
+
 Leo prints every variable it loads from a `.env` in the directory tree, values included. Keep keys out of `.env` files above the directory you run `leo` in, or don't keep its output.
 
-Rotate the verifier with `set_verifier <new address>` from the admin account.
+Rotate the verifier with `set_verifier <new address>` from the admin account, and hand the admin role to another account with `set_admin <address>`.
 
 ## Regenerating the signed test fixtures
 

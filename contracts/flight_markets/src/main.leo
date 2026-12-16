@@ -311,6 +311,25 @@ program flight_markets.aleo {
         };
     }
 
+    // Hands the admin role (rotating the verifier) to another account.
+    fn set_admin(public new_admin: address) -> Final {
+        let caller: address = std::ctx::caller();
+        return final {
+            assert_eq(caller, config.get(CFG_ADMIN));
+            config.set(CFG_ADMIN, new_admin);
+        };
+    }
+
+    // Hands the right to upgrade the program to another account: the constructor only accepts
+    // an upgrade deployed by config[CFG_OWNER].
+    fn set_owner(public new_owner: address) -> Final {
+        let caller: address = std::ctx::caller();
+        return final {
+            assert_eq(caller, config.get(CFG_OWNER));
+            config.set(CFG_OWNER, new_owner);
+        };
+    }
+
     // ------------------------------------------------------- verifier feed
 
     fn register_flight(public reg: FlightRegistration, sig: signature, public signer: address) -> Final {

@@ -8,7 +8,7 @@ program test_markets_trading.aleo {
     fn buy_bad_side_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -27,7 +27,7 @@ program test_markets_trading.aleo {
     fn buy_nonce_reuse_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -48,7 +48,7 @@ program test_markets_trading.aleo {
     fn buy_blinded_reuse_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -68,7 +68,7 @@ program test_markets_trading.aleo {
     fn claim_shares_clears_output() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -90,7 +90,7 @@ program test_markets_trading.aleo {
     fn claim_wrong_factor_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -111,7 +111,7 @@ program test_markets_trading.aleo {
     fn claim_wrong_amount_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -132,7 +132,7 @@ program test_markets_trading.aleo {
     fn claim_wrong_side_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -153,7 +153,7 @@ program test_markets_trading.aleo {
     fn claim_twice_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -175,7 +175,7 @@ program test_markets_trading.aleo {
     fn sell_then_claim_credits() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -204,7 +204,7 @@ program test_markets_trading.aleo {
     fn sell_too_many_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -227,7 +227,7 @@ program test_markets_trading.aleo {
     fn sell_min_out_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -250,7 +250,7 @@ program test_markets_trading.aleo {
     fn claim_credits_too_much_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -275,7 +275,7 @@ program test_markets_trading.aleo {
         let me: address = std::ctx::signer();
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -306,7 +306,7 @@ program test_markets_trading.aleo {
     fn remove_too_much_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -325,7 +325,7 @@ program test_markets_trading.aleo {
     fn collect_too_much_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -347,7 +347,7 @@ program test_markets_trading.aleo {
     fn merge_pays_one_per_pair() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -375,7 +375,7 @@ program test_markets_trading.aleo {
     fn merge_same_side_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -402,7 +402,7 @@ program test_markets_trading.aleo {
     fn redeem_open_market_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1erk3a872w5pdgg34czd5m53yaanrrmtrlk0sq59qe9s95mwgfqp2k7e87arwavgpxps48d26fzrt3qa4tjpuekae9excqhyc6rt6vq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z87lfch,
+            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
