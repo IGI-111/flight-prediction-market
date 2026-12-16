@@ -76,14 +76,14 @@
           </div>
           <div id="map" class="map">
             <canvas id="map-canvas" aria-label="Map of aircraft around New Orleans"></canvas>
-            <div class="map-region"><span>NEW ORLEANS · MSY</span><span id="radar-clock">00:00:00 UTC</span><span id="trajectory-key" hidden>– – Projected track</span></div>
+            <div class="map-region"><span>NEW ORLEANS · MSY</span><span id="radar-clock">00:00:00 UTC</span><span id="trajectory-key" hidden></span></div>
             <div id="map-markers" class="map-markers" aria-label="Flights on radar"></div>
             <div class="map-controls" aria-label="Map controls">
               <button class="icon-button" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
               <button class="icon-button" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
               <button class="icon-button" type="button" data-reset-map aria-label="Reset map view" title="Reset map view"><svg><use href="#i-target"/></svg></button>
             </div>
-            <div class="map-legend" aria-label="Aircraft by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span><i class="radar-other"></i>Other market</span><span><i class="traffic"></i>Other traffic</span></div>
+            <div class="map-legend" aria-label="Aircraft by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span><i class="radar-other"></i>Other market</span><span><i class="board"></i>MSY flight, no market</span><span><i class="background"></i>Other traffic</span></div>
             <small class="map-credit"><a href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> · Natural Earth · U.S. Census</small>
           </div>
           <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry"></div>

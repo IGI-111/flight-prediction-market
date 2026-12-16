@@ -78,9 +78,13 @@ function publishBettable(boards) {
     if (!row || row.state !== OPEN || flight.result) continue;
     const market = mirrored(row);
     if (market.yes_pool === 0n || market.no_pool === 0n) continue;
-    flights.push({kind, flight_key: flight.flight_key, airline: flight.airline, number: flight.flight_number, late: sidePrice(market, SIDE_YES)});
+    flights.push({kind, flight_key: flight.flight_key, airline: flight.airline, number: flight.flight_number, city: flight.city, late: sidePrice(market, SIDE_YES)});
   }
   window.dispatchEvent(new CustomEvent("runway-bettable", {detail: flights}));
+  // Every flight on the board, market or not, so the radar can draw any one's route.
+  const board = Object.entries(boards).flatMap(([kind, rows]) => rows.map((flight) =>
+    ({kind, flight_key: flight.flight_key, airline: flight.airline, number: flight.flight_number, city: flight.city})));
+  window.dispatchEvent(new CustomEvent("runway-board", {detail: board}));
 }
 
 async function loadFlights() {
@@ -499,6 +503,9 @@ $("#chain-board").addEventListener("click", (event) => {
   if (!row) return;
   const pick = event.target.closest("[data-chain-flight]");
   view.selected = row.dataset.chainRow;
+  const flight = selectedFlight();
+  if (flight) window.dispatchEvent(new CustomEvent("runway-focus-flight", {detail: {kind: view.kind, flight_key: flight.flight_key,
+    airline: flight.airline, number: flight.flight_number, city: flight.city}}));
   view.tab = pick?.dataset.chainTab ?? "buy";
   if (pick?.dataset.chainSide) view.side = Number(pick.dataset.chainSide);
   render();
