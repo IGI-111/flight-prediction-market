@@ -37,7 +37,9 @@ Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo
 
 | Network | Program id | Verifier | Deploy tx |
 |---|---|---|---|
-| testnet | _tbd_ | _tbd_ | _tbd_ |
+| testnet | `flight_markets.aleo` | `aleo1tsj6ljshv8dg86zypvncjxxyxy48zf2jy9hf657huxxt6pt0jgrsf23da7` | `at1ytsmgjnwzvwz698t7cj89uzmmd5uxf53sumnru8gv726q5dlmsqsaa60nj` (2026-12-16) |
+
+Leo prints every variable it loads from a `.env` in the directory tree, values included. Keep keys out of `.env` files above the directory you run `leo` in, or don't keep its output.
 
 Rotate the verifier with `set_verifier <new address>` from the admin account.
 
