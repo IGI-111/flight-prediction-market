@@ -86,6 +86,9 @@ pub struct Config {
 
     #[arg(long, env = "ADSB_URL", default_value = "https://api.adsb.lol/v2/point/29.9934/-90.258/125")]
     pub adsb_url: String,
+    /// adsb.lol lookup by callsign, anywhere; the radar uses it to find a selected flight.
+    #[arg(long, env = "ADSB_CALLSIGN_URL", default_value = "https://api.adsb.lol/v2/callsign")]
+    pub adsb_callsign_url: String,
 
     #[arg(long, env = "DATABASE_URL", default_value = "sqlite://publisher.db")]
     pub database_url: String,
