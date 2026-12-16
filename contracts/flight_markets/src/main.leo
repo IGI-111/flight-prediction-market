@@ -123,8 +123,9 @@ struct LiquidityResult {
 
 // Outcome rule (docs/00-overview.md §4.6). Returns true for YES.
 fn outcome_yes(status: u8, scheduled_time: u64, actual_time: u64, threshold_minutes: u32) -> bool {
-    let late: u64 = actual_time > scheduled_time ? actual_time - scheduled_time : 0u64;
-    let completed_late: bool = status == STATUS_COMPLETED && late >= (threshold_minutes as u64) * 60u64;
+    // No `actual - scheduled` here: both sides of a ternary are evaluated on-chain, so that
+    // subtraction underflowed and halted settle_market for every early arrival.
+    let completed_late: bool = status == STATUS_COMPLETED && actual_time >= scheduled_time + (threshold_minutes as u64) * 60u64;
     return status == STATUS_CANCELLED || status == STATUS_DIVERTED || completed_late;
 }
 
