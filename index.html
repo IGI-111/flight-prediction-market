@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="runway.css">
   <script src="flight-map-data.js" defer></script>
   <script src="runway.js" defer></script>
+  <script type="module" src="chain.js"></script>
+  <script type="module" src="runway-chain.js"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -45,12 +47,13 @@
       <nav class="nav" aria-label="Main navigation">
         <a href="#markets" aria-current="location"><svg><use href="#i-grid"/></svg>Markets</a>
         <a href="#radar"><svg><use href="#i-radar"/></svg>Live radar</a>
-        <button type="button" data-portfolio><svg><use href="#i-wallet"/></svg>Portfolio</button>
+        <button type="button" class="paper-only" data-portfolio><svg><use href="#i-wallet"/></svg>Portfolio</button>
       </nav>
       <div class="header-actions">
-        <span class="demo-tag"><i></i> Paper trading</span>
+        <div class="mode-switch" role="group" aria-label="Trading mode"><button type="button" data-mode-switch="paper" aria-pressed="true">Paper</button><button type="button" data-mode-switch="chain" aria-pressed="false">On-chain</button></div>
         <button class="theme-button icon-button" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button class="balance-button" type="button" data-portfolio aria-label="Open paper portfolio"><svg><use href="#i-wallet"/></svg><span id="header-balance">$1,000.00</span></button>
+        <button id="chain-wallet" class="balance-button chain-only" type="button"><svg><use href="#i-wallet"/></svg><span id="chain-wallet-label">Connect wallet</span></button>
+        <button class="balance-button paper-only" type="button" data-portfolio aria-label="Open paper portfolio"><svg><use href="#i-wallet"/></svg><span id="header-balance">$1,000.00</span></button>
       </div>
     </div>
   </header>
@@ -59,9 +62,9 @@
     <section class="intro" aria-labelledby="page-title">
       <div><h1 id="page-title">Flight markets<span>.</span></h1><p>ETAs that Pay</p></div>
       <div class="headline-stats">
-        <div class="airport-stat"><span class="stat-label">Arrival airport</span><strong>MSY</strong></div><div><span id="airborne-label" class="stat-label">In the air · demo</span><strong id="airborne-count">6</strong></div>
-        <div><span class="stat-label">Open markets</span><strong id="market-count">8</strong></div>
-        <div id="volume-stat"><span class="stat-label">Demo volume</span><strong id="total-volume">$84.2K</strong></div>
+        <div class="airport-stat"><span class="stat-label">Arrival airport</span><strong>MSY</strong></div><div class="paper-only"><span id="airborne-label" class="stat-label">In the air · demo</span><strong id="airborne-count">6</strong></div>
+        <div class="paper-only"><span class="stat-label">Open markets</span><strong id="market-count">8</strong></div>
+        <div id="volume-stat" class="paper-only"><span class="stat-label">Demo volume</span><strong id="total-volume">$84.2K</strong></div>
       </div>
     </section>
 
@@ -87,7 +90,7 @@
           <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry"></div>
         </section>
 
-        <section id="markets" class="panel markets-panel" aria-labelledby="market-title">
+        <section id="markets" class="panel markets-panel paper-only" aria-labelledby="market-title">
           <div class="market-heading"><div><h2 id="market-title">Flight board</h2><p id="market-feed-status">New Orleans arrivals · Demo odds</p></div>
             <label class="status-control"><span class="sr-only">Flight status</span><select id="status-filter"><option value="all">All statuses</option><option value="airborne">In flight</option><option value="scheduled">Scheduled</option><option value="arrived">Arrived</option><option value="void">Voided</option></select><svg><use href="#i-chevron"/></svg></label>
           </div>
@@ -116,7 +119,7 @@
           </div>
         </section>
 
-        <section id="open-positions" class="panel open-positions" aria-labelledby="open-positions-title">
+        <section id="open-positions" class="panel open-positions paper-only" aria-labelledby="open-positions-title">
           <div class="open-positions-heading">
             <h2 id="open-positions-title" tabindex="-1">Open positions <span id="open-position-count">0</span></h2>
             <div id="open-position-total" class="position-summary" hidden><span>Unrealized P&amp;L</span><strong id="open-position-pnl">—</strong></div>
@@ -124,9 +127,29 @@
           <p id="position-feedback" class="position-feedback" role="status" hidden></p>
           <div id="position-list"></div>
         </section>
+
+        <section id="chain-markets" class="panel markets-panel chain-only" aria-labelledby="chain-market-title">
+          <div class="market-heading"><div><h2 id="chain-market-title">On-chain markets</h2><p id="chain-feed-status">Connecting to the publisher…</p></div></div>
+          <div class="market-sources" aria-label="Flight direction"><button type="button" data-chain-kind="A" aria-pressed="true">Arrivals</button><button type="button" data-chain-kind="D" aria-pressed="false">Departures</button></div>
+          <div class="flight-table-wrap">
+            <table class="flight-table">
+              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Status</th><th scope="col">Late by 30+ min</th></tr></thead>
+              <tbody id="chain-board"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="chain-positions" class="panel open-positions chain-only" aria-labelledby="chain-positions-title">
+          <div class="open-positions-heading">
+            <h2 id="chain-positions-title">On-chain positions <span id="chain-position-count">0</span></h2>
+            <button id="chain-refresh" class="close-position" type="button">Refresh</button>
+          </div>
+          <p id="chain-position-note" class="position-feedback" role="status" hidden></p>
+          <div id="chain-position-list"></div>
+        </section>
       </div>
       <aside class="side-column" aria-label="Market details and trade ticket">
-        <section class="ticket panel" id="ticket" aria-labelledby="ticket-title">
+        <section class="ticket panel paper-only" id="ticket" aria-labelledby="ticket-title">
           <div class="ticket-heading"><h2 id="ticket-title" tabindex="-1">Trade ticket</h2><span class="ticket-tag">USD</span></div>
           <div class="ticket-scope market-types" aria-label="Bet type">
             <button type="button" data-ticket-scope="flight" aria-pressed="true">Single flight</button>
@@ -169,6 +192,38 @@
             <button type="submit" class="trade-button">Place paper trade <svg><use href="#i-arrow"/></svg></button>
           </form>
           <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Live flight contracts settle on reported MSY runway touchdown against the schedule locked when the flight market opens. Cancellations and diversions are refunded. Demo contracts settle on their simulated arrival. On time is within five minutes of schedule, inclusive. For late and early markets, Over means more minutes late or early than the chosen line. Under includes the line itself. Each winning contract pays $1 in paper funds.</p><p>Airline bundles include every eligible MSY flight for that airline on the selected board. Custom parlays let you select flights and outcomes across airlines. Every leg must win. A cancelled or diverted leg refunds the position. Combined quotes multiply estimated leg probabilities and use a 1¢ minimum price. Shared delays can affect several flights at once.</p></details>
+        </section>
+        <section class="ticket panel chain-only" id="chain-ticket" aria-labelledby="chain-ticket-title">
+          <div class="ticket-heading"><h2 id="chain-ticket-title">On-chain ticket</h2><span class="ticket-tag">ALEO</span></div>
+          <div id="chain-ticket-flight" class="ticket-flight"></div><p id="chain-market-status" class="quote-status"></p>
+          <form id="chain-form">
+            <div class="market-types chain-tabs" id="chain-tabs" aria-label="Action"><button type="button" data-chain-tab="buy" aria-pressed="true">Buy</button><button type="button" data-chain-tab="liquidity" aria-pressed="false">Add liquidity</button></div>
+            <div class="sides" id="chain-sides" aria-label="Choose an outcome">
+              <button class="side over" type="button" id="chain-yes" aria-pressed="true"><span>Late</span><strong id="chain-yes-price">—</strong></button>
+              <button class="side under" type="button" id="chain-no" aria-pressed="false"><span>Not late</span><strong id="chain-no-price">—</strong></button>
+            </div>
+            <div class="field" id="chain-init-field" hidden>
+              <label for="chain-init">Opening chance of Late (%)</label>
+              <div class="amount chain-amount"><input id="chain-init" type="number" value="20" min="1" max="99" step="1" inputmode="numeric"></div>
+            </div>
+            <div class="field quantity-field">
+              <div class="field-label"><label for="chain-amount">Amount</label><span>ALEO credits</span></div>
+              <div class="amount chain-amount"><input id="chain-amount" type="text" value="1" inputmode="decimal" autocomplete="off" required></div>
+            </div>
+            <div class="field chain-pay-field">
+              <label for="chain-pay">Pay from</label>
+              <div class="select-wrap"><select id="chain-pay"><option value="private">Private balance</option><option value="public">Public balance</option></select><svg><use href="#i-chevron"/></svg></div>
+            </div>
+            <div class="ticket-totals">
+              <div><span id="chain-receive-label">You receive</span><strong id="chain-receive">—</strong></div>
+              <div id="chain-average-row"><span>Average price</span><strong id="chain-average">—</strong></div>
+              <div id="chain-payout-row"><span>Pays if right</span><strong class="payout" id="chain-payout">—</strong></div>
+            </div>
+            <p id="chain-error" role="alert" hidden></p>
+            <button type="submit" class="trade-button" id="chain-submit">Connect wallet</button>
+            <p id="chain-progress" class="quote-status chain-progress" role="status"></p>
+          </form>
+          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Each market asks whether the flight arrives or departs at least 30 minutes after schedule. A cancelled or diverted flight counts as late. One share of the right side pays 1 ALEO. Prices come from the pool: buying moves the price, and 2% of each trade stays in the pool for liquidity providers.</p><p>Trading stays open until the verifier's signed result is on-chain; the contract then computes the outcome itself. A trade takes two wallet approvals: the swap, then the claim that delivers your private shares or credits. Amounts, market and side are public. Who holds them is not. If no result arrives by the deadline, the market is voided and every share pays 0.5 ALEO.</p></details>
         </section>
         <section class="updates panel" aria-labelledby="update-title">
           <div class="update-heading"><h2 id="update-title">Approaching MSY</h2><a class="feed-source" href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol <svg><use href="#i-up-right"/></svg></a></div>

@@ -2,6 +2,8 @@
 
 Read `00-overview.md` first. Struct definitions, enums and the outcome rule there are canonical.
 
+> 2026-12-15: the betting parts of this spec describe the earlier stub and are replaced by `03-amm-markets.md`: `PositionKey` and `Position` (§4), the `balances` and `positions` mappings (§5), `faucet` (§6.3), `place_bet` (§6.6), `claim` (§6.10), the fee and the one-sided rule in `settle_market` (§6.8), and tests 4, 10, 13 and 14. Registration, results, the outcome rule, `create_market` and `void_market` still hold.
+>
 > 2026-12-15: `FlightRegistration`/`FlightResult` changed for the MSY feed (see `00` §4.5): `kind` + `scheduled_time` replace `scheduled_out`/`scheduled_in`, `actual_time` replaces `actual_arrival`, and `time_source` is gone. Leo 4 syntax: `fn … -> Final { return final { … }; }`, `std::ctx::caller()`, `std::ctx::block_height()`. A stub implementation of this spec lives in `contracts/flight_markets/` until the full contract replaces it.
 
 ## 1. Goals

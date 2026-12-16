@@ -1,0 +1,82 @@
+# AMM markets in `flight_markets.aleo`
+
+This replaces the stub parimutuel markets of `01-contract-spec.md` (§4–§6.10: `faucet`, `place_bet`, `claim`, `balances`, `positions`). The oracle half is unchanged: `init`, `set_verifier`, `register_flight`, `resolve_flight`, `verify_only`, the signed structs of `00-overview.md` §4.5 and the outcome rule of §4.6.
+
+## 1. What a market is
+
+A market asks whether one flight is late by at least `threshold_minutes`. It has two kinds of share, YES (late) and NO. One share of the winning side pays one microcredit, so a price is a probability.
+
+- **Money** is Aleo credits (`credits.aleo`). There is no play balance and no faucet.
+- **Pairs:** every microcredit paid in mints one YES and one NO share. A pair is always worth one microcredit, so `collateral` in the `Market` struct equals what the program owes for that market.
+- **Pool:** `yes_pool` and `no_pool` are the pool's reserves. The price of YES is `no_pool / (yes_pool + no_pool)`. Trades keep `yes_pool * no_pool` from falling (constant product).
+- **Fee:** 2% of each trade stays in the pool for liquidity providers. `config[2]` (fee recipient) is unused.
+- **Trading window:** open until a result for the flight is stored. `close_height` only limits market creation and is the earliest height for `resolve_flight`. There is no betting cutoff.
+
+## 2. Privacy
+
+The model is Shield Swap's: amounts, market and side are public, the owner is not.
+
+- A swap's result depends on the pool at execution, so it cannot be a record in the same transaction. `buy` and `sell` store a `SwapOutput` under a public `nonce`; `claim_shares` or `claim_credits` turns it into a private record in a second transaction.
+- Only the trader can claim. The output is bound to `blinded = Poseidon8([program, domain, signer, blinding_factor])`, the formula of Shield's `program-scoped-blinded-address`. Shield derives and later recovers the factor itself; `used_blinded_addresses` is the mapping it probes. The formula is checked against `@provablehq/aleo-wallet-algorithms` in the `blinded_address_matches_shield` test.
+- Positions are private records: `Share { owner, market_id, side, amount }` and `PositionNFT { owner, position_id, market_id }`. A liquidity position's amounts are public in `positions[position_id]`; the NFT hides who owns it.
+- `buy_public` and `add_liquidity_public` pay from the signer's public balance, which shows the payer. The outputs are still private records.
+
+## 3. Functions
+
+| Function | Who | Effect |
+|---|---|---|
+| `create_market(flight_key, threshold)` | anyone, before `close_height` | one market per flight and threshold, empty pool |
+| `add_liquidity(credits, seed, market, amount, init_yes_bps)` / `add_liquidity_public` | anyone, while trading | mints pairs into the pool at the current price; returns a `PositionNFT`. The first deposit (at least 1 credit) opens the pool at `init_yes_bps` |
+| `remove_liquidity(nft, lp_amount)` | NFT owner, any time | moves the position's share of both reserves to `owed_yes` / `owed_no` |
+| `collect(nft, yes_out, no_out, credits_out)` | NFT owner | pays `credits_out` pairs as credits and the rest as `Share` records |
+| `buy(credits, factor, nonce, market, side, amount_in, min_out)` / `buy_public` | anyone, while trading | swap credits for shares; output waits under `nonce` |
+| `sell(share, factor, nonce, amount_in, min_out)` | share owner, while trading | swap shares for credits; output waits under `nonce` |
+| `claim_shares(factor, nonce, market, side, amount)` / `claim_credits(factor, nonce, amount)` | the trader | second step of a swap |
+| `settle_market(market)` | anyone, once a result is stored | state becomes `SETTLED_YES` or `SETTLED_NO` |
+| `void_market(market)` | anyone, after `deadline_height` with no result | state becomes `VOID` |
+| `redeem(share, payout)` | share owner, after settlement | winning share pays 1, losing 0, void 0.5 per share |
+| `merge(yes, no, amount)` | owner of both | turns pairs back into credits at any time |
+| `join_shares(a, b)` | owner | combines two records of the same market and side |
+
+Amounts that depend on chain state (`claim_*`, `redeem`, `collect`) are passed in by the caller and checked exactly in the finalize step.
+
+## 4. Pricing
+
+With reserves `r_out` (side bought) and `r_other`, all integer maths, `fee = amount * 200 / 10000`:
+
+```
+buy:   net = amount_in - fee
+       shares_out = r_out + net - ceil(r_out * r_other / (r_other + net))
+       reserves:    r_out + amount_in - shares_out,  r_other + amount_in
+
+sell:  gross = floor((r_in + s + r_other - ceil(sqrt((r_in + s + r_other)^2 - 4 * s * r_other))) / 2)
+       credits_out = gross - gross * 200 / 10000
+       reserves:    r_in + s - credits_out,  r_other - credits_out
+```
+
+`runway-chain-math.mjs` mirrors both, and its tests share vectors with the Leo tests.
+
+## 5. Differences from `01-contract-spec.md`
+
+- No `faucet`, `place_bet`, `claim`, `balances`, or public `positions` by address. `/api/account/:address` in the publisher therefore returns nothing useful.
+- `Market` keeps `flight_key`, `threshold_minutes`, `yes_pool`, `no_pool`, `state`, `creator` (the publisher's mirror reads them by name) and adds `lp_supply` and `collateral`. `yes_pool` and `no_pool` are now pool reserves, not stakes.
+- A one-sided market is no longer voided. `VOID` only follows a missed deadline, and then pays 0.5 per share instead of a refund.
+- Bets are not cut off at `close_height`.
+- The program is upgradable by the account that deployed it (`config[3]`), not `@noupgrade`.
+
+## 6. Tooling
+
+| Piece | Where | Run |
+|---|---|---|
+| Contract tests (56) | `contracts/flight_markets/tests/`, generated by `gen_tests.py` | `leo test` |
+| Full flow on a devnode with the publisher | `scripts/e2e-devnode.sh` | ends with the program's balance back at 0 |
+| Market maker | `maker/market-maker.mjs` | registers upcoming flights, opens the 30-minute market, seeds it, exits after settlement |
+| UI | `runway-chain.js`, `chain.js` | the **On-chain** mode of the Runway page |
+| Dev wallet | `scripts/dev-wallet.mjs` | signs for the page on a local devnode: `?mode=chain&wallet=dev` |
+
+## 7. Known limits
+
+- Trading stays open after the outcome is knowable (the feed lags the runway by minutes), so informed traders take value from liquidity providers until the result is on-chain.
+- A swap that was never claimed can only be found again through its nonce. The page keeps pending nonces in browser storage.
+- `collect`, `sell` and `merge` always return their records, so records with amount 0 appear. The page hides them.
+- The Shield paths (wallet-picked private records, wallet-derived blinding factor) are written against the adapter documentation and have not been run against a Shield wallet. The public-payment paths have been run end to end.

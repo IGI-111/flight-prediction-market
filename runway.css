@@ -431,3 +431,20 @@ dialog::backdrop { background: #10271bb3; }
   .board-combined { padding-inline: 12px; }
   #board-bundles, .parlay-board-flights { grid-template-columns: 1fr; }
 }
+
+/* On-chain mode: the paper panels and the chain panels swap places. */
+body[data-mode="chain"] .paper-only, body:not([data-mode="chain"]) .chain-only { display: none !important; }
+.mode-switch { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--subtle); }
+.mode-switch button { padding: 5px 10px; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 720; white-space: nowrap; }
+.mode-switch button:hover { color: var(--ink); }
+.mode-switch button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.airline-mark.chain-airline { background: var(--subtle); color: var(--muted); font: 700 10px var(--mono); }
+#chain-form { padding: 14px 16px 12px; }
+.chain-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.chain-amount { grid-template-columns: 1fr; }
+.chain-pay-field { margin-top: 12px; }
+#chain-init-field { margin-bottom: 12px; }
+#chain-error { color: light-dark(#9e2934, #ffc1c7); font-size: 11px; margin: 0 0 8px; }
+.chain-progress { margin: 8px 0 0; }
+#chain-markets .flight-table th:last-child, #chain-markets .flight-table td:last-child { text-align: right; }
+#chain-positions .position-mark { grid-template-columns: repeat(3,minmax(0,1fr)); }

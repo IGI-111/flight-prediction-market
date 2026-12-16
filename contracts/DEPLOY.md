@@ -2,7 +2,7 @@
 
 Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo root), which provides Leo 4.5.
 
-1. **Accounts.** Use `leo account new` twice: once for the **verifier** (signs flight data; its key goes in the publisher's `VERIFIER_PRIVATE_KEY`) and once for the **deployer/admin**. Fund the deployer, and the publisher's fee payer, from <https://faucet.aleo.org>.
+1. **Accounts.** Use `leo account new` twice: once for the **verifier** (signs flight data; its key goes in the publisher's `VERIFIER_PRIVATE_KEY`) and once for the **deployer/admin**. Fund the deployer, and the publisher's fee payer, from <https://faucet.aleo.org>. Deploying costs about 47 credits (measured on a devnode); a trade costs around 0.01.
 
 2. **Build and test.**
    ```sh
@@ -15,9 +15,13 @@ Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo
    PRIVATE_KEY=<deployer key> leo deploy --broadcast --network testnet \
      --endpoint https://api.explorer.provable.com/v1 [--rename flight_markets_<suffix>.aleo]
    ```
-   The program is `@noupgrade`, so a fix means deploying under a new name.
+   The program is upgradable by the account that deployed it: the constructor stores that address in `config[3]` and rejects an upgrade from anyone else. An upgrade can change function bodies and add functions, mappings and records; it cannot change existing ones' signatures or layouts.
+   ```sh
+   PRIVATE_KEY=<deployer key> leo upgrade --broadcast --network testnet \
+     --endpoint https://api.explorer.provable.com/v1
+   ```
 
-4. **Initialise.** The caller becomes admin. The second argument receives the 2% fees.
+4. **Initialise.** The caller becomes admin. Do this right after deploying, because `init` accepts the first caller. The second argument is stored as fee recipient but unused: the 2% trading fee stays in each pool.
    ```sh
    PRIVATE_KEY=<deployer key> leo execute init <verifier address> <fee recipient address> \
      --broadcast --network testnet --endpoint https://api.explorer.provable.com/v1

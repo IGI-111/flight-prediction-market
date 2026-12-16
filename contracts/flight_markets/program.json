@@ -4,6 +4,13 @@
   "description": "",
   "license": "MIT",
   "leo": "4.5.0",
-  "dependencies": null,
+  "dependencies": [
+    {
+      "name": "credits.aleo",
+      "location": "network",
+      "path": null,
+      "edition": null
+    }
+  ],
   "dev_dependencies": null
 }

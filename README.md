@@ -26,15 +26,31 @@ Every leg must win for the paper contract to pay $1. A cancelled or diverted leg
 
 Run `node --test runway-markets.test.mjs` to verify quote changes, settlement boundaries, feed outages, refunds, and persistence using provider-shaped fixtures.
 
-## On-chain markets (Aleo testnet, in progress)
+## On-chain markets (Aleo testnet)
 
-A separate track settles play-money markets on **Aleo testnet**. It uses the free MSY flight-status feed (`flymsy.com`) and covers both arrivals and departures. A verifier key signs what the board reported, and the contract computes each outcome on-chain. The UI above isn't wired to it yet. `chain.js` has the Shield/Leo wallet bridge for that integration.
+The **On-chain** switch in the header trades real markets on **Aleo testnet**, paid in testnet credits. They use the free MSY flight-status feed (`flymsy.com`) and cover arrivals and departures. A verifier key signs what the board reported, and the contract computes each outcome on-chain.
+
+Each flight has one market: late by 30 minutes or more, yes or no. Prices come from a constant-product pool that anyone can fund. A trade takes two wallet approvals, like Shield Swap: the swap, then the claim that delivers private shares or credits. Amounts are public; who holds them is not. `docs/03-amm-markets.md` has the details.
 
 | Part | Where |
 |---|---|
-| Specs and shared formats | `docs/` (start with `00-overview.md`) |
-| Leo contract: registration, results and stub parimutuel markets | `contracts/flight_markets/`, deploy steps in `contracts/DEPLOY.md` |
+| Specs and shared formats | `docs/` (start with `00-overview.md`; markets are in `03-amm-markets.md`) |
+| Leo contract: registration, results and AMM markets | `contracts/flight_markets/`, deploy steps in `contracts/DEPLOY.md` |
 | Publisher service (Rust): polls the feed, signs, submits, settles, serves a JSON API | `publisher/` (see its README) |
+| Market maker: opens a market per upcoming flight and seeds its pool | `maker/market-maker.mjs` |
+| UI: board, ticket and positions of the On-chain mode | `runway-chain.js`, wallet bridge in `chain.js` |
+
+Run the pieces side by side. The page reaches the publisher through the Runway server (`RUNWAY_PUBLISHER_URL`, default `http://127.0.0.1:4180`).
+
+```sh
+(cd publisher && cargo run -- serve)                       # verifier, feed, API
+MAKER_PRIVATE_KEY=APrivateKey1... node maker/market-maker.mjs   # opens and seeds markets
+node runway-server.mjs                                     # the page, then switch to On-chain
+```
+
+The maker needs an account with public credits. By default it keeps up to 8 markets open for Delta, United and American arrivals with 25 credits each (`MAKER_MAX_OPEN`, `MAKER_AIRLINES`, `MAKER_LIQUIDITY_CREDITS`), and takes the liquidity back once a market is settled.
+
+For a local devnode there is a stand-in wallet that signs with a devnode key: start `scripts/dev-wallet.mjs` and open `/?mode=chain&wallet=dev`.
 
 Use Nix for the toolchain: `direnv allow` or `nix-shell`. That provides Rust, SQLite and Python, and fetches the prebuilt Leo 4.5 into `.tools/bin`.
 
@@ -44,5 +60,6 @@ cargo run -- serve                     # API on http://127.0.0.1:4180/
 
 (cd contracts/flight_markets && leo test)   # contract tests
 (cd publisher && cargo test)                # unit + service tests, cross-checked against the leo CLI
+node --test runway-chain-math.test.mjs maker/market-maker.test.mjs   # pricing mirror and maker logic
 scripts/e2e-devnode.sh                      # full flow on a local leo devnode
 ```

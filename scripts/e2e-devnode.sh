@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # End-to-end on a local `leo devnode`: deploy, run the publisher against a local fixture
-# feed, register a flight, bet from two accounts, advance past close, flip the feed to
-# "Arrived" (40 min late), and check the resolver + auto-settle + claim payouts.
+# feed, register a flight, open two AMM markets, add liquidity, trade from two accounts
+# (public and private payment, swap then claim), flip the feed to "Arrived" (40 min late),
+# and check the resolver, auto-settle, redemption and the liquidity exit. At the end every
+# microcredit the program received must have been paid out again.
 #
-# Run inside the nix shell from the repo root:  nix-shell --run scripts/e2e-devnode.sh
+# Run from the repo root with Leo 4.5 on PATH (nix-shell, or .tools/bin):
+#   nix-shell --run scripts/e2e-devnode.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,6 +37,17 @@ leo_exec() { # key function args...
   PRIVATE_KEY=$key leo execute "$@" --broadcast --devnet -y --endpoint "$ENDPOINT" --network testnet \
     --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 || { tail -30 "$WORK/leo.log"; exit 1; }
 }
+# Like leo_exec, but prints the path of the JSON result (records are in `.outputs`).
+leo_json() { # key function args...
+  local key=$1 out; shift; out="$WORK/tx-$RANDOM$RANDOM.json"
+  PRIVATE_KEY=$key leo execute "$@" --broadcast --devnet -y --endpoint "$ENDPOINT" --network testnet \
+    --path "$ROOT/contracts/flight_markets" --json-output="$out" >>"$WORK/leo.log" 2>&1 || { tail -30 "$WORK/leo.log"; exit 1; }
+  echo "$out"
+}
+output() { jq -r ".outputs[$2]" "$1"; }                       # tx json, index -> plaintext
+member() { tr -d '\n' | sed -E "s/.*[{ ,]$1: ([0-9]+)(u8|u16|u32|u64|field).*/\1/"; }   # name -> number
+market() { mapping markets "${1}u64" | jq -r .; }
+swap_amount() { mapping swap_outputs "${1}field" | jq -r . | member amount; }
 wait_for() { # description, command...
   local what=$1; shift
   for _ in $(seq 1 120); do if "$@" >/dev/null 2>&1; then return 0; fi; sleep 2; done
@@ -80,16 +94,45 @@ wait_for "registration confirmed" sh -c "curl -sf '$API/api/flights/$KEY' | jq -
 CLOSE=$(curl -sf "$API/api/flights/$KEY" | jq -r .close_height)
 echo "flight_key=$KEY close_height=$CLOSE height=$(q block/height/latest)"
 
-step "markets + bets (dev YES 300, bob NO 700 on >=30; dev YES 100 only on >=60)"
-leo_exec "$DEV_PK" faucet
-leo_exec "$BOB_PK" faucet
+step "markets + liquidity (dev opens >=30 at 50% with 100 credits; >=60 stays empty)"
 leo_exec "$DEV_PK" create_market "${KEY}field" 30u32
 leo_exec "$DEV_PK" create_market "${KEY}field" 60u32
-leo_exec "$DEV_PK" place_bet 0u64 1u8 300u64
-leo_exec "$BOB_PK" place_bet 0u64 2u8 700u64
-leo_exec "$DEV_PK" place_bet 1u64 1u8 100u64
+ADDED=$(leo_json "$DEV_PK" add_liquidity_public 7field 0u64 100000000u64 5000u16)
+NFT=$(output "$ADDED" 0)
+POSITION=$(echo "$NFT" | member position_id)
+# The payment future names the payer and then the program's own address.
+PROGRAM_ADDR=$(output "$ADDED" 1 | grep -oE 'aleo1[a-z0-9]{58}' | sed -n 2p)
 wait_for "markets indexed" sh -c "curl -sf '$API/api/markets' | jq -e 'length == 2'"
-curl -sf "$API/api/account/$BOB" | jq -c .
+market 0 | tr -d '\n'; echo
+
+step "trades (bob buys YES from his public balance; dev buys NO with a private record)"
+leo_exec "$BOB_PK" buy_public 11field 1field 0u64 1u8 10000000u64 0u64
+BOB_YES=$(swap_amount 1)
+echo "bob: 10 credits -> $BOB_YES YES shares (expect 18725318)"
+[ "$BOB_YES" = 18725318 ]
+BOB_SHARES=$(output "$(leo_json "$BOB_PK" claim_shares 11field 1field 0u64 1u8 "${BOB_YES}u64")" 0)
+[ "$(mapping swap_outputs 1field)" = null ]
+
+CREDITS=$(output "$(leo_json "$DEV_PK" credits.aleo::transfer_public_to_private "$DEV_ADDR" 20000000u64)" 0)
+leo_json "$DEV_PK" buy "$CREDITS" 12field 2field 0u64 2u8 5000000u64 0u64 >/dev/null
+DEV_NO=$(swap_amount 2)
+DEV_SHARES=$(output "$(leo_json "$DEV_PK" claim_shares 12field 2field 0u64 2u8 "${DEV_NO}u64")" 0)
+echo "dev: 5 credits -> $DEV_NO NO shares"
+
+step "bob sells 5 YES shares back, then claims the credits"
+BOB_LEFT=$(output "$(leo_json "$BOB_PK" sell "$BOB_SHARES" 21field 3field 5000000u64 0u64)" 0)
+SOLD=$(swap_amount 3)
+leo_json "$BOB_PK" claim_credits 21field 3field "${SOLD}u64" >/dev/null
+[ "$(mapping swap_outputs 3field)" = null ]
+echo "bob: 5000000 YES shares -> $SOLD microcredits"
+# A claim with someone else's blinding factor must not go through.
+leo_exec "$DEV_PK" buy_public 13field 4field 0u64 1u8 1000000u64 0u64
+STOLEN=$(swap_amount 4)
+PRIVATE_KEY=$BOB_PK leo execute claim_shares 13field 4field 0u64 1u8 "${STOLEN}u64" --broadcast --devnet -y --endpoint "$ENDPOINT" \
+  --network testnet --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 || true
+[ "$(mapping swap_outputs 4field)" != null ] || { echo "bob claimed dev's swap output!"; exit 1; }
+DEV_YES=$(output "$(leo_json "$DEV_PK" claim_shares 13field 4field 0u64 1u8 "${STOLEN}u64")" 0)
+market 0 | tr -d '\n'; echo
 
 step "advance past close, flip feed to Arrived +40 min"
 advance_to $(( CLOSE + 1 ))
@@ -99,25 +142,41 @@ mapping results "${KEY}field"; echo
 wait_for "market 0 settled" sh -c "curl -sf '$API/api/markets/0' | jq -e '.state != 0'"
 wait_for "market 1 settled" sh -c "curl -sf '$API/api/markets/1' | jq -e '.state != 0'"
 S0=$(curl -sf "$API/api/markets/0" | jq .state); S1=$(curl -sf "$API/api/markets/1" | jq .state)
-echo "market 0 (>=30) state=$S0 (expect 1 = YES); market 1 (>=60) state=$S1 (expect 3 = VOID: one-sided)"
-[ "$S0" = 1 ] && [ "$S1" = 3 ]
+echo "market 0 (>=30) state=$S0 (expect 1 = YES); market 1 (>=60) state=$S1 (expect 2 = NO)"
+[ "$S0" = 1 ] && [ "$S1" = 2 ]
 
-step "claims"
-leo_exec "$DEV_PK" claim 0u64
-leo_exec "$DEV_PK" claim 1u64
-leo_exec "$BOB_PK" claim 0u64
-DEV_BAL=$(mapping balances "$DEV_ADDR" | tr -d '"u64')
-BOB_BAL=$(mapping balances "$BOB" | tr -d '"u64')
-# dev: 1000 - 300 - 100 + (300 + floor(300*(700-14)/300)=986) + 100 refund + fee 14 (fee recipient) = 1700
-echo "dev=$DEV_BAL (expect 1700) bob=$BOB_BAL (expect 300)"
-[ "$DEV_BAL" = 1700 ] && [ "$BOB_BAL" = 300 ]
+step "trading is closed once the result is on-chain"
+PRIVATE_KEY=$BOB_PK leo execute buy_public 31field 9field 0u64 1u8 1000000u64 0u64 --broadcast --devnet -y --endpoint "$ENDPOINT" \
+  --network testnet --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 || true
+[ "$(mapping swap_outputs 9field)" = null ] || { echo "a buy went through after the result!"; exit 1; }
+
+step "redeem (YES won: one microcredit per share)"
+BOB_REMAINING=$(echo "$BOB_LEFT" | member amount)
+PAID=$(output "$(leo_json "$BOB_PK" redeem "$BOB_LEFT" "${BOB_REMAINING}u64")" 0 | member microcredits)
+echo "bob redeemed $BOB_REMAINING shares for $PAID microcredits"
+[ "$PAID" = "$BOB_REMAINING" ]
+leo_json "$DEV_PK" redeem "$DEV_YES" "${STOLEN}u64" >/dev/null
+leo_json "$DEV_PK" redeem "$DEV_SHARES" 0u64 >/dev/null   # the losing side redeems for nothing
+
+step "liquidity exit (pairs come back as credits)"
+NFT=$(output "$(leo_json "$DEV_PK" remove_liquidity "$NFT" 100000000u64)" 0)
+OWED=$(mapping positions "${POSITION}field" | jq -r .)
+OWED_YES=$(echo "$OWED" | member owed_yes); OWED_NO=$(echo "$OWED" | member owed_no)
+PAIRS=$(( OWED_YES < OWED_NO ? OWED_YES : OWED_NO ))
+COLLECTED=$(leo_json "$DEV_PK" collect "$NFT" "$(( OWED_YES - PAIRS ))u64" "$(( OWED_NO - PAIRS ))u64" "${PAIRS}u64")
+echo "position owed $OWED_YES YES / $OWED_NO NO -> $PAIRS microcredits back"
+if [ "$OWED_YES" -gt "$PAIRS" ]; then leo_json "$DEV_PK" redeem "$(output "$COLLECTED" 1)" "$(( OWED_YES - PAIRS ))u64" >/dev/null; fi
+
+step "accounting: nothing is left in the market or in the program"
+COLLATERAL=$(market 0 | member collateral)
+BALANCE=$(curl -sf "$ENDPOINT/testnet/program/credits.aleo/mapping/account/$PROGRAM_ADDR" | jq -r . | sed 's/u64$//')
+echo "market 0 collateral=$COLLATERAL program balance=$BALANCE (expect 0 and 0)"
+[ "$COLLATERAL" = 0 ] && [ "$BALANCE" = 0 ]
 curl -sf "$API/api/flights/$KEY/evidence" | jq -e '.raw[0].remarks == "Arrived"' >/dev/null
 
-step "double claim fails"
-if PRIVATE_KEY=$DEV_PK leo execute claim 0u64 --broadcast --devnet -y --endpoint "$ENDPOINT" --network testnet \
-     --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 && [ "$(mapping balances "$DEV_ADDR" | tr -d '"u64')" != 1700 ]; then
-  echo "double claim paid out!"; exit 1
-fi
-echo "balance unchanged: $(mapping balances "$DEV_ADDR")"
+step "double redeem fails"
+PRIVATE_KEY=$BOB_PK leo execute redeem "$BOB_LEFT" "${BOB_REMAINING}u64" --broadcast --devnet -y --endpoint "$ENDPOINT" \
+  --network testnet --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 || true
+[ "$(market 0 | member collateral)" = 0 ]
 
 printf '\n\033[32mE2E OK\033[0m\n'

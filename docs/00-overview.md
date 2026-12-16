@@ -3,6 +3,8 @@
 Hackathon project: binary prediction markets on whether a specific commercial flight **arrives or departs late at New Orleans (MSY)**, settled on **Aleo testnet** with **play money**. Flight data comes from the airport's free public flight-status feed (`https://flymsy.com/wp-json/flight-status/flights`) and is signed by a single **trusted verifier** key that we operate.
 
 > Changed 2026-12-15: the data source moved from FlightAware AeroAPI to the MSY feed, departures were added, and the signed structs changed (§4.5). The publisher is written in Rust (`publisher/`); `02-publisher-service-spec.md` still describes the original AeroAPI design.
+>
+> Also 2026-12-15: the markets are now an AMM paid in Aleo credits, with private positions (`03-amm-markets.md`). Where this file or `01` describes play-money balances, parimutuel pools, `place_bet`, `claim`, a betting cutoff, or lists AMM pricing and private bets as non-goals, `03` is the current description. The trust model, the signed structs, the outcome rule and the publisher are unchanged.
 
 Read this file first. It defines the pieces, the trust model, and the data formats that both the contract (`01-contract-spec.md`) and the publisher service (`02-publisher-service-spec.md`) must agree on byte for byte.
 
