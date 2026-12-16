@@ -87,11 +87,11 @@ async function loadFlights() {
   try {
     if (!view.config && !(await findPublisher())) throw new Error("publisher offline");
     const [arrivals, departures] = await Promise.all([api("/api/flights?kind=A"), api("/api/flights?kind=D")]);
-    view.flights = view.kind === "D" ? departures : arrivals;
+    view.flights = (view.kind === "D" ? departures : arrivals).filter(marketOf);
     view.allFlights = [...arrivals, ...departures];
     publishBettable({A: arrivals, D: departures});
     view.status = "ready";
-    if (!selectedFlight()) view.selected = (view.flights.find(marketOf) ?? view.flights[0])?.flight_key ?? null;
+    if (!selectedFlight()) view.selected = view.flights[0]?.flight_key ?? null;
     await loadMarket();
   } catch {
     view.status = "offline";
@@ -291,19 +291,6 @@ async function collect(position) {
   toast(`Collected ${credits(plan.pairs, 4)}${plan.yesLeft + plan.noLeft > 0n ? " and the remaining shares" : ""}`);
 }
 
-async function openMarket(flight) {
-  view.busy = "Registering the flight with the verifier…";
-  render();
-  const registered = await api("/flights/register", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({canonical_id: flight.canonical_id})});
-  if (registered.reg_status !== "confirmed") {
-    const confirmed = await until(async () => (await api(`/api/flights/${flight.flight_key}`)).reg_status === "confirmed", 60);
-    if (!confirmed) throw new Error("The flight registration did not confirm in time. Try again shortly.");
-  }
-  await send("Open market", "create_market", [`${flight.flight_key}field`, `${THRESHOLD}u32`]);
-  await until(async () => marketOf(await api(`/api/flights/${flight.flight_key}`)), 20);
-  toast(`Market opened for ${flight.airline} ${flight.flight_number}. Add liquidity to start trading.`);
-}
-
 // Runs an action, then refreshes everything it could have changed.
 async function act(action) {
   if (view.busy) return;
@@ -352,16 +339,8 @@ function delayText(flight) {
   return flight.status === "arrived" || flight.status === "departed" ? `${statusLabels[flight.status]} · ${base}` : base;
 }
 
-function marketCell(flight) {
-  const row = marketOf(flight);
+function marketCell(flight, row) {
   const key = esc(flight.flight_key);
-  if (!row) {
-    const final = ["arrived", "departed", "cancelled", "diverted"].includes(flight.status);
-    const lead = (flight.scheduled_time - Date.now() / 1000) / 60;
-    // A read-only mirror can't register flights, so it can't open markets either.
-    return final || view.config.read_only || lead < (view.config.min_lead_min ?? 45) ? '<span class="closed-label">No market</span>' :
-      `<button class="close-position" type="button" data-chain-open="${key}">Open market</button>`;
-  }
   if (row.state !== OPEN) return `<span class="closed-label">${stateLabels[row.state]}</span>`;
   const market = mirrored(row);
   if (market.yes_pool === 0n || market.no_pool === 0n) return `<button class="close-position" type="button" data-chain-flight="${key}" data-chain-tab="liquidity">Needs liquidity</button>`;
@@ -369,6 +348,7 @@ function marketCell(flight) {
   return `<div class="price-pair"><button class="price-chip over" type="button" data-chain-flight="${key}" data-chain-side="${SIDE_YES}">Late ${percent(sidePrice(market, SIDE_YES))}</button><button class="price-chip under" type="button" data-chain-flight="${key}" data-chain-side="${SIDE_NO}">Not ${percent(sidePrice(market, SIDE_NO))}</button></div>`;
 }
 
+let boardMarkup;
 function renderBoard() {
   const status = {
     connecting: "Connecting to the publisher…",
@@ -376,28 +356,33 @@ function renderBoard() {
     ready: view.config ? `Aleo ${view.config.network} · ${view.config.program_id} · late means ${THRESHOLD}+ minutes` : "",
   }[view.status];
   $("#chain-feed-status").textContent = status;
-  const rows = [...view.flights].sort((a, b) => Boolean(marketOf(b)) - Boolean(marketOf(a)) || a.scheduled_time - b.scheduled_time);
-  $("#chain-board").innerHTML = rows.map((flight) => {
+  const rows = [...view.flights].sort((a, b) => a.scheduled_time - b.scheduled_time);
+  const markup = rows.map((flight) => {
     const key = esc(flight.flight_key);
     const when = flight.actual_time ?? flight.scheduled_time;
-    return `<tr class="${flight.flight_key === view.selected ? "selected" : ""}">
+    return `<tr data-chain-row="${key}" class="${flight.flight_key === view.selected ? "selected" : ""}">
       <td><button class="flight-name" type="button" data-chain-flight="${key}" aria-pressed="${flight.flight_key === view.selected}">${airlineMark(flight.airline)}<span><b>${esc(flight.airline)} ${esc(flight.flight_number)}</b><small>${esc(airlineNames[flight.airline] ?? flight.airline)}</small></span></button></td>
       <td><span class="route-text">${esc(flight.route)}</span></td>
       <td><span class="delay-pip ${flight.delay_minutes !== null && flight.delay_minutes <= 5 ? "good" : ""}">${esc(delayText(flight))}</span><small class="estimate-time">${localTime.format(when * 1000)}</small></td>
-      <td>${marketCell(flight)}</td></tr>`;
-  }).join("") || `<tr><td colspan="4" class="no-flights">${view.status === "ready" ? "The feed lists no flights right now." : esc(status)}</td></tr>`;
+      <td>${marketCell(flight, marketOf(flight))}</td></tr>`;
+  }).join("") || `<tr><td colspan="4" class="no-flights">${view.status === "ready" ? "No on-chain markets for this flight direction." : esc(status)}</td></tr>`;
+  if (markup !== boardMarkup) {
+    $("#chain-board").innerHTML = markup;
+    boardMarkup = markup;
+  }
   for (const button of document.querySelectorAll("[data-chain-kind]")) button.setAttribute("aria-pressed", String(button.dataset.chainKind === view.kind));
 }
 
 function renderTicket() {
-  const flight = selectedFlight(), market = view.market, connected = Boolean(wallet()?.address);
+  const flight = selectedFlight(), row = marketOf(flight), connected = Boolean(wallet()?.address);
+  const market = view.market?.id === row?.market_id ? view.market : null;
   $("#chain-ticket-flight").innerHTML = flight ?
     `${airlineMark(flight.airline)}<div class="flight-info"><b>${esc(flight.airline)} ${esc(flight.flight_number)}</b><small>${esc(flight.route)}</small></div><span class="flight-status"><i></i>${esc(statusLabels[flight.status] ?? flight.status)}</span>` :
     '<div class="flight-info"><b>No flight selected</b><small>Pick a flight on the board.</small></div>';
   const open = market && market.state === OPEN && !flight?.result;
   const empty = !market || market.yes_pool === 0n || market.no_pool === 0n;
   const liquidity = view.tab === "liquidity";
-  $("#chain-market-status").textContent = !flight ? "" : !market ? "This flight has no market yet. Open one from the board." :
+  $("#chain-market-status").textContent = !flight ? "" : !market ? "Loading market prices…" :
     !open ? (stateLabels[market.state] ?? "The result is in; the market is settling.") + ". Redeem winning shares below." :
     empty ? "The pool is empty. The first deposit sets the opening price." :
     `Pool ${credits(market.yes_pool)} Late / ${credits(market.no_pool)} Not late shares · 2% fee to liquidity providers`;
@@ -480,20 +465,44 @@ function render() {
 
 // ---------------------------------------------------------------- events
 
+const narrowLayout = matchMedia("(max-width: 740px)");
+const ticketDialog = $("#mobile-ticket-dialog");
+const ticket = $("#chain-ticket");
+const ticketHome = ticket.parentElement;
+
+function placeTicket() {
+  if (narrowLayout.matches) {
+    ticketDialog.append(ticket);
+  } else {
+    if (ticketDialog.open) ticketDialog.close();
+    ticketHome.prepend(ticket);
+  }
+}
+
+function revealTicket(moveFocus = false) {
+  if (narrowLayout.matches && !ticketDialog.open) ticketDialog.showModal();
+  if (moveFocus) $("#chain-ticket-title").focus({preventScroll:true});
+}
+
+narrowLayout.addEventListener("change", placeTicket);
+placeTicket();
+$("#mobile-ticket-open").addEventListener("click", () => revealTicket(true));
+$("#mobile-ticket-close").addEventListener("click", () => ticketDialog.close());
+
 for (const button of document.querySelectorAll("[data-chain-kind]")) button.addEventListener("click", () => {
   view.kind = button.dataset.chainKind;
   view.selected = null;
   loadFlights();
 });
 $("#chain-board").addEventListener("click", (event) => {
-  const open = event.target.closest("[data-chain-open]");
-  if (open) return act(() => openMarket(view.flights.find((flight) => flight.flight_key === open.dataset.chainOpen)));
+  const row = event.target.closest("[data-chain-row]");
+  if (!row) return;
   const pick = event.target.closest("[data-chain-flight]");
-  if (!pick) return;
-  view.selected = pick.dataset.chainFlight;
-  if (pick.dataset.chainSide) { view.side = Number(pick.dataset.chainSide); view.tab = "buy"; }
-  if (pick.dataset.chainTab) view.tab = pick.dataset.chainTab;
+  view.selected = row.dataset.chainRow;
+  view.tab = pick?.dataset.chainTab ?? "buy";
+  if (pick?.dataset.chainSide) view.side = Number(pick.dataset.chainSide);
   render();
+  revealTicket(event.detail === 0);
   loadMarket().then(render);
 });
 for (const button of document.querySelectorAll("#chain-tabs [data-chain-tab]")) button.addEventListener("click", () => { view.tab = button.dataset.chainTab; render(); });
@@ -530,7 +539,6 @@ window.addEventListener("runway-select-flight", async ({detail}) => {
   view.selected = detail.flight_key;
   view.tab = "buy";
   render();
-  document.querySelector(`#chain-board [data-chain-flight="${CSS.escape(detail.flight_key)}"]`)?.closest("tr")?.scrollIntoView({block: "nearest"});
   loadMarket().then(render);
 });
 

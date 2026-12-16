@@ -59,7 +59,6 @@
     </section>
 
     <div class="dashboard">
-      <div class="market-column">
         <section id="chain-positions" class="panel open-positions" hidden aria-labelledby="chain-positions-title">
           <div class="open-positions-heading">
             <h2 id="chain-positions-title">Your positions <span id="chain-position-count">0</span></h2>
@@ -68,14 +67,16 @@
           <p id="chain-position-note" class="position-feedback" role="status" hidden></p>
           <div id="chain-position-list"></div>
         </section>
+      <div class="market-column">
         <section id="radar" class="radar panel" aria-labelledby="radar-title">
           <div class="radar-header">
             <div class="radar-title"><svg><use href="#i-radar"/></svg><h2 id="radar-title">Live radar</h2><span class="live-tag" id="radar-tag"><i></i> ADS-B</span></div><div class="radar-actions">
+            <button id="mobile-ticket-open" type="button" aria-haspopup="dialog">Ticket</button>
             <button id="expand-map" class="icon-button" type="button" aria-label="Expand radar" title="Expand radar"><svg><use href="#i-maximize"/></svg></button></div>
           </div>
           <div id="map" class="map">
             <canvas id="map-canvas" aria-label="Map of aircraft around New Orleans"></canvas>
-            <div class="map-region"><span>NEW ORLEANS · MSY</span><span id="radar-clock">00:00:00 UTC</span></div>
+            <div class="map-region"><span>NEW ORLEANS · MSY</span><span id="radar-clock">00:00:00 UTC</span><span id="trajectory-key" hidden>– – Projected track</span></div>
             <div id="map-markers" class="map-markers" aria-label="Flights on radar"></div>
             <div class="map-controls" aria-label="Map controls">
               <button class="icon-button" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
@@ -100,10 +101,15 @@
           </div>
         </section>
 
+        <section class="panel nearby-flights" aria-labelledby="nearby-title">
+          <div class="ticket-heading"><h2 id="nearby-title">Approaching MSY</h2><span class="ticket-tag">ADS-B</span></div>
+          <p id="nearby-status">Connecting to the live flight feed…</p>
+          <ul id="nearby-flights"></ul>
+        </section>
       </div>
       <aside class="side-column" aria-label="Market details and trade ticket">
         <section class="ticket panel" id="chain-ticket" aria-labelledby="chain-ticket-title">
-          <div class="ticket-heading"><h2 id="chain-ticket-title">On-chain ticket</h2><span class="ticket-tag">ALEO</span></div>
+          <div class="ticket-heading"><h2 id="chain-ticket-title" tabindex="-1">On-chain ticket</h2><span class="ticket-tag">ALEO</span><button id="mobile-ticket-close" class="icon-button" type="button" aria-label="Close ticket"><svg><use href="#i-close"/></svg></button></div>
           <div id="chain-ticket-flight" class="ticket-flight"></div><p id="chain-market-status" class="quote-status"></p>
           <form id="chain-form">
             <div class="market-types chain-tabs" id="chain-tabs" aria-label="Action"><button type="button" data-chain-tab="buy" aria-pressed="true">Buy</button><button type="button" data-chain-tab="liquidity" aria-pressed="false">Add liquidity</button></div>
@@ -134,16 +140,12 @@
           </form>
           <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Each market asks whether the flight arrives or departs at least 30 minutes after schedule. A cancelled or diverted flight counts as late. One share of the right side pays 1 ALEO. Prices come from the pool: buying moves the price, and 2% of each trade stays in the pool for liquidity providers.</p><p>Trading stays open until the verifier's signed result is on-chain; the contract then computes the outcome itself. A trade takes two wallet approvals: the swap, then the claim that delivers your private shares or credits. Amounts, market and side are public. Who holds them is not. If no result arrives by the deadline, the market is voided and every share pays 0.5 ALEO.</p></details>
         </section>
-        <section class="panel nearby-flights" aria-labelledby="nearby-title">
-          <div class="ticket-heading"><h2 id="nearby-title">Approaching MSY</h2><span class="ticket-tag">ADS-B</span></div>
-          <p id="nearby-status">Connecting to the live flight feed…</p>
-          <ul id="nearby-flights"></ul>
-        </section>
       </aside>
     </div>
     <footer><span>Runway · Flight markets on Aleo</span></footer>
   </main>
 
+  <dialog id="mobile-ticket-dialog" aria-labelledby="chain-ticket-title"></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

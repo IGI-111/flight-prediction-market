@@ -113,6 +113,24 @@ function geography(polygons, fill, stroke) {
   ctx.stroke();
 }
 
+function drawTrajectory({lon, lat, heading}) {
+  if (heading === null) return;
+  const radians = Math.PI / 180;
+  const course = heading * radians;
+  const distanceDegrees = 45 / 60; // 60 nautical miles per degree of latitude.
+  const nextLon = lon + Math.sin(course) * distanceDegrees / Math.cos(lat * radians);
+  const nextLat = lat + Math.cos(course) * distanceDegrees;
+
+  ctx.save();
+  ctx.beginPath();
+  linePath([[lon,lat],[nextLon,nextLat]]);
+  ctx.setLineDash([6,5]);
+  ctx.strokeStyle = "#d5f383";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function selectAircraft(id, center = false) {
   const aircraft = live.aircraft.find((plane) => plane.id === id);
   if (!aircraft) return;
@@ -196,12 +214,15 @@ function renderRadar() {
     ctx.fillText(name,x+4,y-4);
   }
 
+  const aircraft = live.aircraft.find((item) => item.id === selectedLive);
+  if (aircraft) drawTrajectory(aircraft);
+
   const displayed = new Set();
   for (const aircraft of live.aircraft) {
     const [x,y] = project(aircraft.lon, aircraft.lat);
     const flight = marketFor(aircraft);
     const button = pin(aircraft, flight);
-    placePin(button,x,y,aircraft.heading,`${aircraft.callsign}, ${Math.round(aircraft.distance)} nautical miles from New Orleans${flight ? `, ${flight.airline} ${flight.number}, market open, Late ${percent(flight.late)}` : ""}`);
+    placePin(button,x,y,aircraft.heading ?? 0,`${aircraft.callsign}, ${Math.round(aircraft.distance)} nautical miles from New Orleans${flight ? `, ${flight.airline} ${flight.number}, market open, Late ${percent(flight.late)}` : ""}`);
     displayed.add(aircraft.id);
   }
   for (const [id, button] of pins) if (!displayed.has(id)) {
@@ -217,8 +238,8 @@ function renderRadar() {
   ctx.textAlign = "right";
   ctx.fillText("MSY",mx-9,my+4);
 
-  const aircraft = live.aircraft.find((item) => item.id === selectedLive);
   const market = aircraft && marketFor(aircraft);
+  $("#trajectory-key").hidden = !aircraft || aircraft.heading === null;
   const telemetry = [
     ["Feed",live.status === "live" ? "ADS-B live" : live.status === "stale" ? "Last fix" : "ADS-B"],
     aircraft ? ["Market",market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market"] :
@@ -290,7 +311,7 @@ function parseAircraft(row) {
   const inbound = (distance < 18 || inboundAngle < 47) && altitude <= Math.min(13000,1900 + distance * 170) &&
     (row.baro_rate ?? row.geom_rate ?? 0) <= 500;
   const carrier = carriers[callsign.slice(0,3)];
-  return {id:row.hex.toLowerCase(), callsign, carrier, inbound, altitude, distance, heading:heading ?? 0, lon:row.lon, lat:row.lat};
+  return {id:row.hex.toLowerCase(), callsign, carrier, inbound, altitude, distance, heading, lon:row.lon, lat:row.lat};
 }
 
 function updateNearbySelection() {
