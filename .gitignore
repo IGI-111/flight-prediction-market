@@ -13,3 +13,5 @@ contracts/**/build/
 contracts/**/outputs/
 .e2e/
 .maker-state.json
+.play/
+.run/
