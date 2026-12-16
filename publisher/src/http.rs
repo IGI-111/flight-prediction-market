@@ -308,21 +308,21 @@ async fn account(State(s): St, Path(address): Path<String>) -> ApiResult<serde_j
     Ok(Json(json!({ "address": address, "balance": balance, "positions": positions })))
 }
 
-/// Cached proxy of adsb.lol aircraft around MSY (3 min cache, 45 s backoff on errors).
+/// Cached proxy of adsb.lol aircraft around MSY (30 s cache, 45 s backoff on errors).
 async fn arrivals(State(s): St) -> Response {
-    const TTL: Duration = Duration::from_secs(180);
+    const TTL: Duration = Duration::from_secs(30);
     let mut cache = s.adsb.lock().await;
     if let Some((at, v)) = &cache.snapshot
         && at.elapsed() < TTL {
-            return Json(v.clone()).into_response();
+            return ([(header::CACHE_CONTROL, "no-store")], Json(v.clone())).into_response();
         }
     let stale = |c: &AdsbCache| match &c.snapshot {
         Some((_, v)) => {
             let mut v = v.clone();
             v["stale"] = json!(true);
-            Json(v).into_response()
+            ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
         }
-        None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "Aircraft feed unavailable" }))).into_response(),
+        None => (StatusCode::SERVICE_UNAVAILABLE, [(header::CACHE_CONTROL, "no-store")], Json(json!({ "error": "Aircraft feed unavailable" }))).into_response(),
     };
     if cache.retry_at.is_some_and(|t| Instant::now() < t) {
         return stale(&cache);

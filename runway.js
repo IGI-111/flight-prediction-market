@@ -9,20 +9,37 @@ const utc = (time) => new Date(time).toISOString().slice(11, 19) + " UTC";
 const msY = [-90.258, 29.9934];
 // Flights with an open market (from runway-chain.js), by every ICAO callsign they may fly
 // under: the airline's own, or a regional operator's (PSA flies American Eagle as JIA5582
-// for AA 5582). Only these aircraft are coloured on the radar, and clicking one opens its market.
+// for AA 5582). A regional callsign is linked only when it identifies one open market.
 const operators = {
   DL:["DAL","EDV","SKW"], UA:["UAL","SKW","RPA","GJS","ASH"], AA:["AAL","ENY","PDT","JIA","SKW","RPA"],
   WN:["SWA"], B6:["JBU"], AS:["ASA","QXE"], NK:["NKS"], F9:["FFT"], G4:["AAY"], MX:["MXY"], SY:["SCX"]
 };
 const marks = {DL:"delta", UA:"united", AA:"american"};
+const carriers = {DAL:"delta", UAL:"united", AAL:"american", EDV:"delta", ENY:"american", PDT:"american", JIA:"american", GJS:"united"};
 let bettable = new Map();
-const marketFor = (aircraft) => bettable.get(aircraft.callsign) ?? null;
+const marketFor = (aircraft) => {
+  const match = /^([A-Z]{3})0*(\d+)$/.exec(aircraft.callsign);
+  if (!match) return null;
+  const [, prefix, number] = match;
+  const flights = bettable.get(prefix + number) ?? [];
+  const direct = flights.filter((flight) => operators[flight.airline][0] === prefix);
+  const candidates = direct.length ? direct : flights;
+  if (candidates.length === 1) return candidates[0];
+  const inbound = aircraft.inbound ? candidates.filter((flight) => flight.kind === "A") : [];
+  return inbound.length === 1 ? inbound[0] : null;
+};
 const percent = (price) => Math.round(price * 100) + "%";
 window.addEventListener("runway-bettable", ({detail}) => {
-  bettable = new Map();
-  for (const flight of detail) for (const prefix of operators[flight.airline] ?? []) {
-    bettable.set(prefix + String(Number(flight.number)), flight);
+  const byCallsign = new Map();
+  for (const flight of detail) {
+    if (!/^\d+$/.test(flight.number)) continue;
+    for (const prefix of operators[flight.airline] ?? []) {
+      const key = prefix + String(Number(flight.number));
+      if (!byCallsign.has(key)) byCallsign.set(key, []);
+      byCallsign.get(key).push(flight);
+    }
   }
+  bettable = byCallsign;
   renderFeed();
 });
 function openMarket(flight) {
@@ -59,6 +76,7 @@ const canvas = $("#map-canvas");
 const ctx = canvas.getContext("2d");
 const frame = $("#map");
 const markers = $("#map-markers");
+const nearbyFlights = $("#nearby-flights");
 const pins = new Map();
 const view = {zoom:1, dx:0, dy:0, width:1, height:1};
 const cityLabels = [
@@ -70,10 +88,9 @@ const cityLabels = [
 ];
 
 function project(lon, lat) {
-  const lonSpan = 5.6, latSpan = 4.1;
-  const aspectFit = Math.min(1, view.width / 550);
+  const lonSpan = 5.6, latSpan = 4.5;
   return [
-    view.width * (.5 + (lon - msY[0]) * view.zoom / (lonSpan * aspectFit)) + view.dx,
+    view.width * (.5 + (lon - msY[0]) * view.zoom / lonSpan) + view.dx,
     view.height * (.5 - (lat - msY[1]) * view.zoom / latSpan) + view.dy
   ];
 }
@@ -96,27 +113,42 @@ function geography(polygons, fill, stroke) {
   ctx.stroke();
 }
 
-function pin(aircraft, pinned) {
+function selectAircraft(id, center = false) {
+  const aircraft = live.aircraft.find((plane) => plane.id === id);
+  if (!aircraft) return;
+  selectedLive = id;
+  if (center) {
+    const [x, y] = project(aircraft.lon, aircraft.lat);
+    if (x < 20 || y < 20 || x > view.width - 20 || y > view.height - 20) {
+      view.dx += view.width / 2 - x;
+      view.dy += view.height / 2 - y;
+    }
+  }
+  renderRadar();
+  updateNearbySelection();
+  const market = marketFor(aircraft);
+  if (market) openMarket(market);
+  else if (center) $("#radar").scrollIntoView({block:"nearest"});
+}
+
+function pin(aircraft, flight) {
   const id = aircraft.id;
+  const pinned = id === selectedLive;
   if (!pins.has(id)) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "map-pin live-flight";
     button.innerHTML = `${icon("i-plane")}<span class="pin-label"></span>`;
-    button.addEventListener("click", () => {
-      selectedLive = id;
-      renderRadar();
-      const flight = marketFor(live.aircraft.find((plane) => plane.id === id) ?? {});
-      if (flight) openMarket(flight);
-    });
+    button.addEventListener("click", () => selectAircraft(id));
     pins.set(id, button);
     markers.append(button);
   }
   const button = pins.get(id);
-  const flight = marketFor(aircraft);
-  button.querySelector(".pin-label").textContent = flight ? `${flight.airline} ${flight.number} · Late ${percent(flight.late)}` : aircraft.callsign;
-  if (flight) button.dataset.carrier = marks[flight.airline] ?? "other";
+  button.querySelector(".pin-label").textContent = flight ? `${flight.airline} ${flight.number} · Late ${percent(flight.late)}` : `${aircraft.callsign} · ${Math.round(aircraft.distance)} NM`;
+  const carrier = flight ? marks[flight.airline] ?? "other" : aircraft.carrier;
+  if (carrier) button.dataset.carrier = carrier;
   else delete button.dataset.carrier;
+  button.classList.toggle("has-market", Boolean(flight));
   button.classList.toggle("selected", pinned);
   button.setAttribute("aria-pressed", String(pinned));
   return button;
@@ -168,21 +200,9 @@ function renderRadar() {
   for (const aircraft of live.aircraft) {
     const [x,y] = project(aircraft.lon, aircraft.lat);
     const flight = marketFor(aircraft);
-    if (flight || aircraft.id === selectedLive) {
-      const button = pin(aircraft, aircraft.id === selectedLive);
-      placePin(button,x,y,aircraft.heading,`${flight ? `${flight.airline} ${flight.number}, market open, Late ${percent(flight.late)}, ` : ""}${aircraft.callsign}, ${Math.round(aircraft.distance)} nautical miles from New Orleans`);
-      displayed.add(aircraft.id);
-    } else {
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.rotate(aircraft.heading * Math.PI / 180);
-      ctx.fillStyle = "#86a69499";   // no market: grey
-      ctx.beginPath();
-      ctx.moveTo(0,-5); ctx.lineTo(1,-1); ctx.lineTo(5,2); ctx.lineTo(1,1);
-      ctx.lineTo(0,5); ctx.lineTo(-1,1); ctx.lineTo(-5,2); ctx.lineTo(-1,-1);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
+    const button = pin(aircraft, flight);
+    placePin(button,x,y,aircraft.heading,`${aircraft.callsign}, ${Math.round(aircraft.distance)} nautical miles from New Orleans${flight ? `, ${flight.airline} ${flight.number}, market open, Late ${percent(flight.late)}` : ""}`);
+    displayed.add(aircraft.id);
   }
   for (const [id, button] of pins) if (!displayed.has(id)) {
     button.remove();
@@ -201,8 +221,8 @@ function renderRadar() {
   const market = aircraft && marketFor(aircraft);
   const telemetry = [
     ["Feed",live.status === "live" ? "ADS-B live" : live.status === "stale" ? "Last fix" : "ADS-B"],
-    market ? ["Market",`${market.airline} ${market.number} · Late ${percent(market.late)}`] :
-      ["Markets in the air",`${live.aircraft.filter(marketFor).length} of ${bettable.size ? new Set([...bettable.values()]).size : 0}`],
+    aircraft ? ["Market",market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market"] :
+      ["Markets in the air",`${live.aircraft.filter(marketFor).length} of ${new Set([...bettable.values()].flat()).size}`],
     ["Aircraft",aircraft?.callsign ?? live.aircraft.length],
     ["Altitude",aircraft ? `${count.format(aircraft.altitude)} ft` : "—"],
     ["Distance",aircraft ? `${Math.round(aircraft.distance)} NM` : "—"]
@@ -262,11 +282,50 @@ function parseAircraft(row) {
   const callsign = typeof row.flight === "string" ? row.flight.trim().toUpperCase() : "";
   const altitude = row.alt_baro;
   const distance = row.dst;
-  if (!/^[A-Z0-9]{2,8}$/.test(callsign) || !/^[~a-f0-9]{6,7}$/i.test(row.hex) ||
-      ![row.lon, row.lat, altitude, distance, row.track, row.seen_pos].every(Number.isFinite) ||
-      row.seen_pos > 60 || distance > 125 || altitude < 100) return null;
-  return {id:callsign, callsign, altitude, distance, heading:row.track, lon:row.lon, lat:row.lat};
+  if (!/^[A-Z0-9]{2,8}$/.test(callsign) || !/^~?[a-f0-9]{6}$/i.test(row.hex) ||
+      ![row.lon, row.lat, altitude, distance, row.seen_pos].every(Number.isFinite) ||
+      row.seen_pos > 60 || distance < 0 || distance > 125 || altitude < 100) return null;
+  const heading = Number.isFinite(row.track) ? row.track : null;
+  const inboundAngle = heading !== null && Number.isFinite(row.dir) ? Math.abs((heading - row.dir + 360) % 360 - 180) : Infinity;
+  const inbound = (distance < 18 || inboundAngle < 47) && altitude <= Math.min(13000,1900 + distance * 170) &&
+    (row.baro_rate ?? row.geom_rate ?? 0) <= 500;
+  const carrier = carriers[callsign.slice(0,3)];
+  return {id:row.hex.toLowerCase(), callsign, carrier, inbound, altitude, distance, heading:heading ?? 0, lon:row.lon, lat:row.lat};
 }
+
+function updateNearbySelection() {
+  for (const button of nearbyFlights.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.aircraft === selectedLive));
+  }
+}
+
+function renderNearby() {
+  const airlineTraffic = live.aircraft.filter((aircraft) => aircraft.carrier || marketFor(aircraft));
+  const incoming = airlineTraffic.filter((aircraft) => aircraft.inbound);
+  const visible = (incoming.length ? incoming : airlineTraffic.length ? airlineTraffic : live.aircraft).slice(0,6);
+  const status = {
+    connecting:"Connecting to the live flight feed…",
+    offline:"The live flight feed is unavailable. Retrying automatically.",
+    stale:"Showing the last available aircraft snapshot.",
+    live: incoming.length ? "Likely arrivals based on heading and altitude." :
+      visible.length ? "Showing nearby aircraft." : "No tracked aircraft in the latest snapshot."
+  };
+  $("#nearby-status").textContent = status[live.status] + (live.fetchedAt ? ` Updated ${utc(live.fetchedAt)}.` : "");
+  const focused = nearbyFlights.contains(document.activeElement) ? document.activeElement.dataset.aircraft : null;
+  nearbyFlights.innerHTML = visible.map((aircraft) => {
+    const market = marketFor(aircraft);
+    const carrier = market ? marks[market.airline] ?? "other" : aircraft.carrier ?? "traffic";
+    const detail = market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market";
+    return `<li><button type="button" data-aircraft="${aircraft.id}" data-carrier="${carrier}" aria-pressed="false">${icon("plane")}<span><strong>${aircraft.callsign}</strong><small>${detail}</small></span><span class="nearby-distance">${Math.round(aircraft.distance)} NM</span></button></li>`;
+  }).join("");
+  updateNearbySelection();
+  if (focused) nearbyFlights.querySelector(`[data-aircraft="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
+}
+
+nearbyFlights.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-aircraft]");
+  if (button) selectAircraft(button.dataset.aircraft, true);
+});
 
 // The feed state goes in the radar's tag; the time of the snapshot in its tooltip.
 function renderFeed() {
@@ -274,6 +333,7 @@ function renderFeed() {
   tag.innerHTML = `<i></i> ${{live:"ADS-B live", stale:"Last snapshot", offline:"ADS-B offline"}[live.status] ?? "ADS-B"}`;
   tag.title = live.fetchedAt ? `adsb.lol snapshot from ${utc(live.fetchedAt)}` : "Connecting to adsb.lol";
   renderRadar();
+  renderNearby();
 }
 
 async function loadLive() {
@@ -287,6 +347,7 @@ async function loadLive() {
       fetchedAt:data.fetchedAt,
       status:data.stale ? "stale" : "live"
     };
+    if (!live.aircraft.some((aircraft) => aircraft.id === selectedLive)) selectedLive = null;
   } catch {
     live.status = live.fetchedAt ? "stale" : "offline";
   }
@@ -294,7 +355,7 @@ async function loadLive() {
 }
 
 loadLive();
-setInterval(loadLive, 180000);
+setInterval(loadLive, 30000);
 function updateClock() { $("#radar-clock").textContent = utc(Date.now()); }
 updateClock();
 setInterval(updateClock, 1000);

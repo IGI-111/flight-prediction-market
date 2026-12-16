@@ -82,7 +82,7 @@
               <button class="icon-button" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
               <button class="icon-button" type="button" data-reset-map aria-label="Reset map view" title="Reset map view"><svg><use href="#i-target"/></svg></button>
             </div>
-            <div class="map-legend" aria-label="Aircraft with an open market, by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span><i class="radar-other"></i>Other market</span><span><i class="traffic"></i>No market</span></div>
+            <div class="map-legend" aria-label="Aircraft by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span><i class="radar-other"></i>Other market</span><span><i class="traffic"></i>Other traffic</span></div>
             <small class="map-credit"><a href="https://adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> · Natural Earth · U.S. Census</small>
           </div>
           <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry"></div>
@@ -133,6 +133,11 @@
             <p id="chain-progress" class="quote-status chain-progress" role="status"></p>
           </form>
           <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Each market asks whether the flight arrives or departs at least 30 minutes after schedule. A cancelled or diverted flight counts as late. One share of the right side pays 1 ALEO. Prices come from the pool: buying moves the price, and 2% of each trade stays in the pool for liquidity providers.</p><p>Trading stays open until the verifier's signed result is on-chain; the contract then computes the outcome itself. A trade takes two wallet approvals: the swap, then the claim that delivers your private shares or credits. Amounts, market and side are public. Who holds them is not. If no result arrives by the deadline, the market is voided and every share pays 0.5 ALEO.</p></details>
+        </section>
+        <section class="panel nearby-flights" aria-labelledby="nearby-title">
+          <div class="ticket-heading"><h2 id="nearby-title">Approaching MSY</h2><span class="ticket-tag">ADS-B</span></div>
+          <p id="nearby-status">Connecting to the live flight feed…</p>
+          <ul id="nearby-flights"></ul>
         </section>
       </aside>
     </div>

@@ -317,18 +317,32 @@ dialog::backdrop { background: #10271bb3; }
 [data-position-market]:hover, [data-position-market]:focus-within { background: var(--highlight); }
 .open-positions .position-list-row:last-child { border-radius: 0 0 12px 12px; }
 
-.map { --radar-delta: #ff8a85; --radar-united: #81bbff; --radar-american: #ffcf70; }
+.dashboard { --radar-delta: #ff8a85; --radar-united: #81bbff; --radar-american: #ffcf70; }
 .map-legend .radar-delta { background: var(--radar-delta); }
 .map-legend .radar-united { background: var(--radar-united); }
 .map-legend .radar-american { background: var(--radar-american); }
-.map-pin[data-carrier="delta"] { --carrier-color: var(--radar-delta); }
-.map-pin[data-carrier="united"] { --carrier-color: var(--radar-united); }
-.map-pin[data-carrier="american"] { --carrier-color: var(--radar-american); }
-.map-pin[data-carrier="other"] { --carrier-color: var(--lime); }
+[data-carrier="delta"] { --carrier-color: var(--radar-delta); }
+[data-carrier="united"] { --carrier-color: var(--radar-united); }
+[data-carrier="american"] { --carrier-color: var(--radar-american); }
+[data-carrier="other"] { --carrier-color: var(--lime); }
 .map-legend .radar-other { background: var(--lime); }
+.map-pin.live-flight:not(.has-market):not(.selected) { width: 24px; height: 24px; }
+.map-pin.live-flight:not(.has-market):not(.selected) svg { width: 13px; height: 13px; }
+.map-pin.live-flight:not([data-carrier]):not(.selected) { color: #a6bbac; border-color: #86a69466; background: #243930d9; }
+.map-pin.has-market, .map-pin:hover, .map-pin:focus-visible { z-index: 1; }
 .map-pin[data-carrier] { color: var(--carrier-color); border-color: color-mix(in srgb,var(--carrier-color) 55%,transparent); background: color-mix(in srgb,var(--carrier-color) 16%,#14251d); }
 .map-pin[data-carrier]:hover { background: color-mix(in srgb,var(--carrier-color) 30%,#14251d); }
 .map-pin[data-carrier].selected { color: #13231b; background: var(--carrier-color); border-color: var(--carrier-color); box-shadow: 0 0 0 4px color-mix(in srgb,var(--carrier-color) 24%,transparent), 0 0 20px color-mix(in srgb,var(--carrier-color) 48%,transparent); }
+.nearby-flights h2 { font-size: 15px; }
+.nearby-flights p { padding: 10px 16px; color: var(--muted); font-size: 11px; }
+.nearby-flights ul { margin: 0; padding: 0; list-style: none; }
+.nearby-flights button { display: grid; width: 100%; grid-template-columns: 25px 1fr auto; align-items: center; gap: 9px; padding: 9px 16px; text-align: left; border: 0; border-top: 1px solid var(--line); background: transparent; }
+.nearby-flights button:hover, .nearby-flights button[aria-pressed="true"] { background: var(--highlight); }
+.nearby-flights button svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: #22362d; color: var(--carrier-color, #a6bbac); }
+.nearby-flights button strong { display: block; font: 700 12px var(--mono); }
+.nearby-flights button small, .nearby-distance { color: var(--muted); font-size: 10px; }
+.nearby-distance { font-family: var(--mono); }
+@media(max-width:820px) { .nearby-flights { order: 0; } }
 @media(max-width:565px) { .map-legend { gap: 8px; } .map-credit { bottom: 42px; font-size: 8px; } }
 @media(min-width:821px) and (min-height:760px) {
   .side-column { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; }
