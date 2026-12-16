@@ -182,27 +182,39 @@ function greatCircle(a, b, steps = 48) {
   }
   return points;
 }
-// The flight path of a selected flight: solid and faint where its aircraft has flown from
-// the origin, dashed and bright on to the destination, with the far airport marked. With no
-// aircraft (not airborne yet, or landed), the whole route dashed.
+// The flight path of a selected flight: the great circle from origin to destination, bent
+// smoothly so that it runs through the aircraft (which rarely flies the exact great circle),
+// solid and faint behind it, dotted ahead of it, with the far airport marked. With no
+// aircraft (not airborne yet, or landed), the whole route dotted.
 function drawRoute(aircraft, {from, to}) {
+  let path = greatCircle(from.point, to.point, 128);
+  let split = 0;
+  if (aircraft) {
+    const cos = Math.cos(aircraft.lat * Math.PI / 180);
+    const away = ([lon, lat]) => ((lon - aircraft.lon) * cos) ** 2 + (lat - aircraft.lat) ** 2;
+    split = path.reduce((best, point, index) => away(point) < away(path[best]) ? index : best, 0);
+    // Shift each point by the aircraft's offset from the route, in full at the aircraft and
+    // easing to none at either airport; the easing is flat at the aircraft, so no kink.
+    const [offLon, offLat] = [aircraft.lon - path[split][0], aircraft.lat - path[split][1]];
+    const last = path.length - 1;
+    path = path.map(([lon, lat], index) => {
+      const weight = index <= split ? (split ? Math.sin(Math.PI / 2 * index / split) : 1)
+        : Math.cos(Math.PI / 2 * (index - split) / (last - split));
+      return [lon + offLon * weight, lat + offLat * weight];
+    });
+  }
   ctx.save();
   ctx.strokeStyle = "#d5f383";
   ctx.lineCap = "round";
-  if (aircraft) {
-    const here = [aircraft.lon, aircraft.lat];
+  if (split > 0) {
     ctx.globalAlpha = .45;
     ctx.lineWidth = 1.5;
-    ctx.beginPath(); linePath(greatCircle(from.point, here)); ctx.stroke();
+    ctx.beginPath(); linePath(path.slice(0, split + 1)); ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6,5]);
-    ctx.beginPath(); linePath(greatCircle(here, to.point)); ctx.stroke();
-  } else {
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6,5]);
-    ctx.beginPath(); linePath(greatCircle(from.point, to.point)); ctx.stroke();
   }
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([0, 6]);
+  ctx.beginPath(); linePath(path.slice(split)); ctx.stroke();
   ctx.setLineDash([]);
   const far = from.code === "MSY" ? to : from;
   const [x, y] = project(...far.point);
