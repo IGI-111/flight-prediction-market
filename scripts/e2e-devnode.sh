@@ -56,15 +56,21 @@ wait_for() { # description, command...
 }
 advance_to() { local h; h=$(q block/height/latest); [ "$1" -gt "$h" ] && leo devnode advance $(( $1 - h )) --private-key "$DEV_PK" >>"$WORK/leo.log" 2>&1 || true; }
 local_time() { python3 -c "import sys;from datetime import datetime,timezone;from zoneinfo import ZoneInfo as Z;print(datetime.fromtimestamp(int(sys.argv[1]),Z('America/Chicago')).strftime(sys.argv[2]))" "$@"; }
-write_feed() { # scheduled actual remarks [ua_actual ua_remarks]: DL999, plus UA888 on the same schedule
+# DL999 and UA888 arrive, DL777 departs, all on the same schedule. UA888's bags come out on
+# carousel 2. DEP_GATE / DEP_REMARKS / DEP_ACTUAL describe the departure (B5 until it moves).
+write_feed() { # scheduled actual remarks [ua_actual ua_remarks]
   local ua_actual=${4:-$1} ua_remarks=${5:-On Time}
+  local dep_gate=${DEP_GATE:-B5} dep_remarks=${DEP_REMARKS:-On Time} dep_actual=${DEP_ACTUAL:-$1}
   cat >"$WORK/feed/flights" <<EOF
 [{"id":"1","type1":"A","type2":"D","airline":"DL","flight_number":"999","city":"Atlanta","date":"$(local_time "$1" %Y-%m-%d)",
   "scheduled_time":"$(local_time "$1" '%Y-%m-%d %H:%M:%S')","actual_time":"$(local_time "$2" '%Y-%m-%d %H:%M:%S')",
   "gate":"C8","remarks":"$3","bags":"","updated_at":"$(local_time "$(date +%s)" '%Y-%m-%d %H:%M:%S')"},
  {"id":"2","type1":"A","type2":"D","airline":"UA","flight_number":"888","city":"Houston-IAH","date":"$(local_time "$1" %Y-%m-%d)",
   "scheduled_time":"$(local_time "$1" '%Y-%m-%d %H:%M:%S')","actual_time":"$(local_time "$ua_actual" '%Y-%m-%d %H:%M:%S')",
-  "gate":"C9","remarks":"$ua_remarks","bags":"","updated_at":"$(local_time "$(date +%s)" '%Y-%m-%d %H:%M:%S')"}]
+  "gate":"C9","remarks":"$ua_remarks","bags":"2","updated_at":"$(local_time "$(date +%s)" '%Y-%m-%d %H:%M:%S')"},
+ {"id":"3","type1":"D","type2":"D","airline":"DL","flight_number":"777","city":"Atlanta","date":"$(local_time "$1" %Y-%m-%d)",
+  "scheduled_time":"$(local_time "$1" '%Y-%m-%d %H:%M:%S')","actual_time":"$(local_time "$dep_actual" '%Y-%m-%d %H:%M:%S')",
+  "gate":"$dep_gate","remarks":"$dep_remarks","bags":"","updated_at":"$(local_time "$(date +%s)" '%Y-%m-%d %H:%M:%S')"}]
 EOF
 }
 
@@ -102,6 +108,13 @@ CANON2="MSY:A:UA888:$(local_time "$SCHED" %Y-%m-%d)"
 KEY2=$(curl -sf -X POST "$API/flights/register" -H 'content-type: application/json' -d "{\"canonical_id\":\"$CANON2\"}" | jq -r .flight_key)
 wait_for "second registration confirmed" sh -c "curl -sf '$API/api/flights/$KEY2' | jq -e '.reg_status == \"confirmed\"'"
 CLOSE2=$(curl -sf "$API/api/flights/$KEY2" | jq -r .close_height)
+CANON3="MSY:D:DL777:$(local_time "$SCHED" %Y-%m-%d)"
+KEY3=$(curl -sf -X POST "$API/flights/register" -H 'content-type: application/json' -d "{\"canonical_id\":\"$CANON3\"}" | jq -r .flight_key)
+wait_for "departure registration confirmed" sh -c "curl -sf '$API/api/flights/$KEY3' | jq -e '.reg_status == \"confirmed\"'"
+# The publisher puts the gate it saw at registration on-chain: the baseline for gate markets.
+wait_for "baseline gate on-chain" has_mapping baselines "${KEY3}field"
+mapping baselines "${KEY3}field" | grep -q 'gate: 2005u32'
+CLOSE3=$(curl -sf "$API/api/flights/$KEY3" | jq -r .close_height)
 
 step "markets + liquidity (dev opens >=30 at 50% with 100 credits; >=60 stays empty; UA888 >=30 gets 10 credits)"
 leo_exec "$DEV_PK" create_market "${KEY}field" 30u32
@@ -114,7 +127,16 @@ POSITION=$(echo "$NFT" | member position_id)
 PROGRAM_ADDR=$(output "$ADDED" 1 | grep -oE 'aleo1[a-z0-9]{58}' | sed -n 2p)
 NFT2=$(output "$(leo_json "$DEV_PK" add_liquidity_public 8field 2u64 10000000u64 5000u16)" 0)
 POSITION2=$(echo "$NFT2" | member position_id)
-wait_for "markets indexed" sh -c "curl -sf '$API/api/markets' | jq -e 'length == 3'"
+# Market types: UA888's bags on carousel 2 (market 3), a gate change for DL777 (market 4).
+leo_exec "$DEV_PK" create_typed_market "${KEY2}field" 2u8 2u32
+leo_exec "$DEV_PK" create_typed_market "${KEY3}field" 3u8 0u32
+NFT3=$(output "$(leo_json "$DEV_PK" add_liquidity_public 9field 3u64 10000000u64 5000u16)" 0)
+POSITION3=$(echo "$NFT3" | member position_id)
+NFT4=$(output "$(leo_json "$DEV_PK" add_liquidity_public 10field 4u64 10000000u64 5000u16)" 0)
+POSITION4=$(echo "$NFT4" | member position_id)
+wait_for "markets indexed" sh -c "curl -sf '$API/api/markets' | jq -e 'length == 5'"
+curl -sf "$API/api/markets/3" | jq -e '.kind == 2 and .param == 2' >/dev/null
+curl -sf "$API/api/markets/4" | jq -e '.kind == 3 and .param == 0' >/dev/null
 market 0 | tr -d '\n'; echo
 
 step "trades (bob buys YES from his public balance; dev buys NO with a private record)"
@@ -146,9 +168,10 @@ PRIVATE_KEY=$BOB_PK leo execute claim_shares 13field 4field 0u64 1u8 "${STOLEN}u
 DEV_YES=$(output "$(leo_json "$DEV_PK" claim_shares 13field 4field 0u64 1u8 "${STOLEN}u64")" 0)
 market 0 | tr -d '\n'; echo
 
-step "advance past close, flip feed: DL999 Arrived +40 min, UA888 Arrived 15 min early"
-advance_to $(( (CLOSE > CLOSE2 ? CLOSE : CLOSE2) + 1 ))
-write_feed "$SCHED" $(( SCHED + 2400 )) "Arrived" $(( SCHED - 900 )) "Arrived"
+step "advance past close, flip feed: DL999 Arrived +40 min, UA888 Arrived 15 min early, DL777 Departed from B7"
+MAXCLOSE=$CLOSE; for c in "$CLOSE2" "$CLOSE3"; do [ "$c" -gt "$MAXCLOSE" ] && MAXCLOSE=$c; done
+advance_to $(( MAXCLOSE + 1 ))
+DEP_GATE=B7 DEP_REMARKS=Departed DEP_ACTUAL=$(( SCHED + 300 )) write_feed "$SCHED" $(( SCHED + 2400 )) "Arrived" $(( SCHED - 900 )) "Arrived"
 wait_for "result on-chain" has_mapping results "${KEY}field"
 mapping results "${KEY}field"; echo
 wait_for "market 0 settled" sh -c "curl -sf '$API/api/markets/0' | jq -e '.state != 0'"
@@ -161,6 +184,12 @@ wait_for "market 2 settled" sh -c "curl -sf '$API/api/markets/2' | jq -e '.state
 S2=$(curl -sf "$API/api/markets/2" | jq .state)
 echo "market 2 (UA888 15 min early) state=$S2 (expect 2 = NO)"
 [ "$S2" = 2 ]
+wait_for "market 3 settled" sh -c "curl -sf '$API/api/markets/3' | jq -e '.state != 0'"
+wait_for "market 4 settled" sh -c "curl -sf '$API/api/markets/4' | jq -e '.state != 0'"
+S3=$(curl -sf "$API/api/markets/3" | jq .state); S4=$(curl -sf "$API/api/markets/4" | jq .state)
+mapping details "${KEY3}field"; echo
+echo "market 3 (UA888 bags on carousel 2) state=$S3 (expect 1 = YES); market 4 (DL777 gate B5 -> B7) state=$S4 (expect 1 = YES)"
+[ "$S3" = 1 ] && [ "$S4" = 1 ]
 
 step "trading is closed once the result is on-chain"
 PRIVATE_KEY=$BOB_PK leo execute buy_public 31field 9field 0u64 1u8 1000000u64 0u64 --broadcast --devnet -y --endpoint "$ENDPOINT" \
@@ -189,6 +218,17 @@ OWED2=$(mapping positions "${POSITION2}field" | jq -r .)
 PAIRS2=$(echo "$OWED2" | member owed_no)
 [ "$(echo "$OWED2" | member owed_yes)" = "$PAIRS2" ]
 leo_json "$DEV_PK" collect "$NFT2" 0u64 0u64 "${PAIRS2}u64" >/dev/null
+# The carousel and gate pools were never traded either.
+lp_exit() { # nft position_id
+  local nft owed pairs
+  nft=$(output "$(leo_json "$DEV_PK" remove_liquidity "$1" 10000000u64)" 0)
+  owed=$(mapping positions "${2}field" | jq -r .)
+  pairs=$(echo "$owed" | member owed_no)
+  [ "$(echo "$owed" | member owed_yes)" = "$pairs" ]
+  leo_json "$DEV_PK" collect "$nft" 0u64 0u64 "${pairs}u64" >/dev/null
+}
+lp_exit "$NFT3" "$POSITION3"
+lp_exit "$NFT4" "$POSITION4"
 
 step "accounting: nothing is left in the market or in the program"
 COLLATERAL=$(market 0 | member collateral)

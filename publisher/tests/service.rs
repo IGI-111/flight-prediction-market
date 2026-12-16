@@ -79,6 +79,8 @@ impl Chain for MockChain {
         let mapping = match function {
             "register_flight" => "flights",
             "resolve_flight" => "results",
+            "register_baseline" => "baselines",
+            "resolve_details" => "details",
             other => bail!("unexpected {other}"),
         };
         let mut m = self.mappings.lock().unwrap();
@@ -321,4 +323,62 @@ async fn settles_markets_left_open() {
     app.settle_pending().await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(chain.calls("settle_market").len(), 2);
+}
+
+/// A one-row feed body for UA200 (kind "A" or "D") at `gate`, with baggage carousel `bags`.
+fn feed_row(kind: &str, gate: &str, bags: &str, sched: i64, actual: i64, remarks: &str) -> Vec<u8> {
+    let date = Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d").to_string();
+    serde_json::to_vec(&serde_json::json!([{
+        "id": "2", "type1": kind, "type2": "D", "airline": "UA", "flight_number": "200", "city": "Houston-IAH",
+        "date": date, "scheduled_time": local(sched), "actual_time": local(actual), "gate": gate,
+        "remarks": remarks, "bags": bags, "updated_at": local(now())
+    }]))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn gate_change_market_gets_baseline_and_final_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_url = format!("sqlite://{}", dir.path().join("t.db").display());
+    let chain = Arc::new(MockChain::default());
+    chain.height.store(1000, Ordering::SeqCst);
+    let cfg = Wrap::parse_from(["test", "--verifier-private-key", VERIFIER_PK, "--database-url", &db_url]).cfg;
+    let app = start_with(cfg, &db_url, chain.clone()).await;
+
+    // A departure at gate B5 is registered: the baseline gate goes on-chain with it.
+    let sched = (now() / 60) * 60 + 3 * 3600;
+    let canonical = format!("MSY:D:UA200:{}", Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d"));
+    app.ingest_body(&feed_row("D", "B5", "", sched, sched, "On Time"), now()).await.unwrap();
+    let key = app.register(&canonical).await.unwrap().flight_key;
+    eventually("baseline confirmed", || async {
+        db::details(&app.pool, &key, 1).await.unwrap().is_some_and(|d| d.tx_status == "confirmed")
+    })
+    .await;
+    assert_eq!(db::details(&app.pool, &key, 1).await.unwrap().unwrap().gate, 2005);
+    assert_eq!(chain.calls("register_baseline").len(), 1);
+
+    // Someone opens a gate-change market on it.
+    let creator = Signer::from_private_key(VERIFIER_PK).unwrap().address();
+    {
+        let mut m = chain.mappings.lock().unwrap();
+        m.insert(("market_count".into(), "0u8".into()), "1u64".into());
+        m.insert(("markets".into(), "0u64".into()), format!(
+            "{{ flight_key: {key}field, threshold_minutes: 0u32, yes_pool: 5u64, no_pool: 5u64, state: 0u8, creator: {creator}, lp_supply: 5u64, collateral: 5u64 }}"
+        ));
+        m.insert(("market_types".into(), "0u64".into()), "{ kind: 3u8, param: 0u32 }".into());
+    }
+    app.refresh_markets().await.unwrap();
+    let mirrored = db::market(&app.pool, 0).await.unwrap().unwrap();
+    assert_eq!((mirrored.kind, mirrored.param), (3, 0));
+
+    // It departs from gate B7: result, then the final details, then the settle.
+    let close = db::flight(&app.pool, &key).await.unwrap().unwrap().close_height.unwrap();
+    chain.height.store(close as u32 + 1, Ordering::SeqCst);
+    app.ingest_body(&feed_row("D", "B7", "", sched, sched + 300, "Departed"), now()).await.unwrap();
+    eventually("market settled", || async { db::market(&app.pool, 0).await.unwrap().unwrap().state != 0 }).await;
+    let fin = db::details(&app.pool, &key, 2).await.unwrap().unwrap();
+    assert_eq!((fin.gate, fin.tx_status.as_str()), (2007, "confirmed"));
+    let order: Vec<String> = chain.calls.lock().unwrap().iter().map(|(f, _)| f.clone()).collect();
+    let at = |name: &str| order.iter().position(|f| f == name).unwrap();
+    assert!(at("resolve_flight") < at("resolve_details") && at("resolve_details") < at("settle_market"), "{order:?}");
 }

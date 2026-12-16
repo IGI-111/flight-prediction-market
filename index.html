@@ -95,7 +95,7 @@
           <div class="market-sources" aria-label="Flight direction"><button type="button" data-chain-kind="A" aria-pressed="true">Arrivals</button><button type="button" data-chain-kind="D" aria-pressed="false">Departures</button></div>
           <div class="flight-table-wrap">
             <table class="flight-table">
-              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Status</th><th scope="col">Late by 30+ min</th></tr></thead>
+              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Status</th><th scope="col">Market</th></tr></thead>
               <tbody id="chain-board"></tbody>
             </table>
           </div>
@@ -138,7 +138,7 @@
             <button type="submit" class="trade-button" id="chain-submit">Connect wallet</button>
             <p id="chain-progress" class="quote-status chain-progress" role="status"></p>
           </form>
-          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Each market asks whether the flight arrives or departs at least 30 minutes after schedule. A cancelled or diverted flight counts as late. One share of the right side pays 1 ALEO. Prices come from the pool: buying moves the price, and 2% of each trade stays in the pool for liquidity providers.</p><p>Trading stays open until the verifier's signed result is on-chain; the contract then computes the outcome itself. A trade takes two wallet approvals: the swap, then the claim that delivers your private shares or credits. Amounts, market and side are public. Who holds them is not. If no result arrives by the deadline, the market is voided and every share pays 0.5 ALEO.</p></details>
+          <details class="rules"><summary><svg><use href="#i-info"/></svg>Market rules<svg class="rule-chevron"><use href="#i-chevron"/></svg></summary><p>Each market asks one yes-or-no question about a flight. <b>Late by 30+ min:</b> does it arrive or depart at least 30 minutes after schedule? A cancelled or diverted flight counts as late. <b>Bags on carousel N:</b> does the airport's board show carousel N for the arrival when it lands? <b>Gate change:</b> does the departure leave from another gate than the one shown when its market was listed? Gates and carousels come from the airport board, signed by the verifier at listing and with the final status. One share of the right side pays 1 ALEO. Prices come from the pool: buying moves the price, and 2% of each trade stays in the pool for liquidity providers.</p><p>Trading stays open until the verifier's signed result is on-chain; the contract then computes the outcome itself. A trade takes two wallet approvals: the swap, then the claim that delivers your private shares or credits. Amounts, market and side are public. Who holds them is not. If no result arrives by the deadline, the market is voided and every share pays 0.5 ALEO.</p></details>
         </section>
       </aside>
     </div>

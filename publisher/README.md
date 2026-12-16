@@ -36,13 +36,13 @@ cargo run -- sign '{ a: 1u8 }'           # debug: sign an Aleo value with the ve
 
 | Route | Returns |
 |---|---|
-| `GET /api/flights?kind=A\|D` | board rows, each with status, delay, registration state, result and markets |
+| `GET /api/flights?kind=A\|D` | board rows, each with status, delay, gate, baggage carousel (`bags`), the baseline gate, registration state, result and markets (with `kind` and `param`) |
 | `GET /api/flights/:flight_key` | one flight |
 | `GET /api/flights/:flight_key/evidence` | signed result, signature, and the raw feed snapshot it came from |
 | `POST /flights/register` (also `/api/flights/register`) | `{canonical_id}` → 202 while registering, 200 once confirmed. Rate-limited per IP |
 | `GET /api/markets`, `GET /api/markets/:id` | market mirror (`:id` reads through to the chain) |
 | `GET /api/account/:address` | play balance and positions (position keys are derived like the contract's `BHP256::hash_to_field`) |
-| `GET /api/config` | program id, network, verifier address, `read_only`, trust statement |
+| `GET /api/config` | program id, network, verifier address, `read_only`, market kinds, trust statement |
 | `GET /api/arrivals` | adsb.lol aircraft around MSY, cached 3 min |
 | `GET /health` | chain height, last feed poll |
 

@@ -28,6 +28,7 @@ pub struct FlightRow {
     pub flight_number: String,
     pub city: String,
     pub gate: String,
+    pub bags: String,
     pub international: bool,
     pub date: String,
     pub scheduled_time: i64,
@@ -68,6 +69,9 @@ pub struct MarketRow {
     pub market_id: i64,
     pub flight_key: String,
     pub threshold_minutes: i64,
+    /// 1 late by `param` minutes, 2 bags on carousel `param`, 3 gate change before departure.
+    pub kind: i64,
+    pub param: i64,
     pub yes_pool: i64,
     pub no_pool: i64,
     pub state: i64,
@@ -89,10 +93,10 @@ fn state_str(f: &FeedFlight) -> &'static str {
 pub async fn upsert_flight(pool: &SqlitePool, f: &FeedFlight, now: i64) -> Result<()> {
     sqlx::query(
         "INSERT INTO flights (flight_key, canonical_id, kind, airline, flight_number, city, gate, international, date,
-                              scheduled_time, actual_time, remarks, feed_state, first_seen_at, last_seen_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)
+                              scheduled_time, actual_time, remarks, feed_state, first_seen_at, last_seen_at, bags)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15)
          ON CONFLICT (flight_key) DO UPDATE SET
-            city = excluded.city, gate = excluded.gate, scheduled_time = excluded.scheduled_time,
+            city = excluded.city, gate = excluded.gate, bags = excluded.bags, scheduled_time = excluded.scheduled_time,
             actual_time = excluded.actual_time, remarks = excluded.remarks, feed_state = excluded.feed_state,
             last_seen_at = excluded.last_seen_at",
     )
@@ -110,6 +114,7 @@ pub async fn upsert_flight(pool: &SqlitePool, f: &FeedFlight, now: i64) -> Resul
     .bind(&f.remarks)
     .bind(state_str(f))
     .bind(now)
+    .bind(&f.bags)
     .execute(pool)
     .await?;
     Ok(())
@@ -239,10 +244,10 @@ pub async fn set_result_status(pool: &SqlitePool, key: &str, status: &str, tx_id
 
 pub async fn upsert_market(pool: &SqlitePool, m: &MarketRow) -> Result<()> {
     sqlx::query(
-        "INSERT INTO markets (market_id, flight_key, threshold_minutes, yes_pool, no_pool, state, creator, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO markets (market_id, flight_key, threshold_minutes, yes_pool, no_pool, state, creator, updated_at, kind, param)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (market_id) DO UPDATE SET yes_pool = excluded.yes_pool, no_pool = excluded.no_pool,
-             state = excluded.state, updated_at = excluded.updated_at",
+             state = excluded.state, updated_at = excluded.updated_at, kind = excluded.kind, param = excluded.param",
     )
     .bind(m.market_id)
     .bind(&m.flight_key)
@@ -252,6 +257,8 @@ pub async fn upsert_market(pool: &SqlitePool, m: &MarketRow) -> Result<()> {
     .bind(m.state)
     .bind(&m.creator)
     .bind(m.updated_at)
+    .bind(m.kind)
+    .bind(m.param)
     .execute(pool)
     .await?;
     Ok(())
@@ -267,7 +274,7 @@ pub async fn markets(pool: &SqlitePool) -> Result<Vec<MarketRow>> {
 }
 
 pub async fn markets_for(pool: &SqlitePool, flight_key: &str) -> Result<Vec<MarketRow>> {
-    Ok(sqlx::query_as("SELECT * FROM markets WHERE flight_key = ? ORDER BY threshold_minutes").bind(flight_key).fetch_all(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM markets WHERE flight_key = ? ORDER BY kind, param").bind(flight_key).fetch_all(pool).await?)
 }
 
 pub async fn market(pool: &SqlitePool, id: i64) -> Result<Option<MarketRow>> {
@@ -276,4 +283,59 @@ pub async fn market(pool: &SqlitePool, id: i64) -> Result<Option<MarketRow>> {
 
 pub async fn market_count(pool: &SqlitePool) -> Result<i64> {
     Ok(sqlx::query_scalar("SELECT COALESCE(MAX(market_id) + 1, 0) FROM markets").fetch_one(pool).await?)
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct DetailsRow {
+    pub flight_key: String,
+    /// 1 baseline (at registration), 2 final (with the result)
+    pub stage: i64,
+    pub gate: i64,
+    pub carousel: i64,
+    #[serde(skip)]
+    pub value: String,
+    #[serde(skip)]
+    pub signature: String,
+    pub tx_id: Option<String>,
+    pub tx_status: String,
+    pub tx_error: Option<String>,
+    pub signed_at: i64,
+}
+
+/// Inserts signed details. Returns false if this flight already has them for this stage.
+pub async fn insert_details(pool: &SqlitePool, d: &DetailsRow) -> Result<bool> {
+    let res = sqlx::query(
+        "INSERT OR IGNORE INTO details (flight_key, stage, gate, carousel, value, signature, tx_id, tx_status, tx_error, signed_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, 'pending', NULL, ?)",
+    )
+    .bind(&d.flight_key)
+    .bind(d.stage)
+    .bind(d.gate)
+    .bind(d.carousel)
+    .bind(&d.value)
+    .bind(&d.signature)
+    .bind(d.signed_at)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected() == 1)
+}
+
+pub async fn details(pool: &SqlitePool, key: &str, stage: i64) -> Result<Option<DetailsRow>> {
+    Ok(sqlx::query_as("SELECT * FROM details WHERE flight_key = ? AND stage = ?").bind(key).bind(stage).fetch_optional(pool).await?)
+}
+
+pub async fn unconfirmed_details(pool: &SqlitePool) -> Result<Vec<DetailsRow>> {
+    Ok(sqlx::query_as("SELECT * FROM details WHERE tx_status IN ('pending', 'submitted')").fetch_all(pool).await?)
+}
+
+pub async fn set_details_status(pool: &SqlitePool, key: &str, stage: i64, status: &str, tx_id: Option<&str>, error: Option<&str>) -> Result<()> {
+    sqlx::query("UPDATE details SET tx_status = ?3, tx_id = COALESCE(?4, tx_id), tx_error = ?5 WHERE flight_key = ?1 AND stage = ?2")
+        .bind(key)
+        .bind(stage)
+        .bind(status)
+        .bind(tx_id)
+        .bind(error)
+        .execute(pool)
+        .await?;
+    Ok(())
 }

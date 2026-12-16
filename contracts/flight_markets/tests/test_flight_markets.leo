@@ -7,7 +7,7 @@ program test_flight_markets.aleo {
     fn reg_valid_sig_stored() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -20,7 +20,7 @@ program test_flight_markets.aleo {
     fn reg_departure_stored() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 6field, kind: 2u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign15fuf0eeae35r09dhk07j994j0rersjnf0cx2z578ehj80h6r7vqmsy2pfy5urmwey9fzjrvaghwyj5dkj3n5jvpj530yhc2dwvu5zq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zzlmn0s,
+            sign19ey4u8nu9z335tf3ruwypam5w4kxd5q2gfp86r9p88uhpp5k2gqw2e7cs0s9ljy2s6zdsuhdu350zqcskak4yddlhxmhk2zavw9rjq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zfz7ex0,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -34,7 +34,7 @@ program test_flight_markets.aleo {
     fn reg_non_verifier_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1wf82mpp64y7kzjr2x8ttg8hhqm5qtgutn284yenutcqhwtey5gqth3k3fa6zxn9umyt0v2l75hhhs9v59m6axx7vrth40kcasenmxq3kca0v5cwd04jltqz0jwr28xrjgqsz4maz63lxf9sgat6nsluypv2lsenn5ucsjtq2yg5xw06p7xdyxg9w29vryahy4caaqfvtl70qkwflhcu,
+            sign10zwglnrkcah8pwytk4rjsnxf2n8rc93dq6rnvs4ewjzzhvecgqqxapl6vpzzhnds6r8g3jz2yfqvqcknsjtzdl06579pey0n8uasvppkca0v5cwd04jltqz0jwr28xrjgqsz4maz63lxf9sgat6nsluypv2lsenn5ucsjtq2yg5xw06p7xdyxg9w29vryahy4caaqfvtl70qkz6aak2,
             aleo1pq4p3a5xfqsr2ak8qp5m3e522g8mcry6gj72jut6qc0y0hmaz59qsk7e8z);
         return final {
             f0.run();
@@ -47,7 +47,7 @@ program test_flight_markets.aleo {
     fn reg_tampered_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 2field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -60,10 +60,10 @@ program test_flight_markets.aleo {
     fn reg_twice_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -77,7 +77,7 @@ program test_flight_markets.aleo {
     fn reg_close_in_past_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 3field, kind: 1u8, scheduled_time: 1000u64, close_height: 0u32, deadline_height: 5u32 },
-            sign1qdtgrd7jw8s8crsh8xanuvtyflsluk9qnszfxajp703nea8hqspz27hmsqnet6ugpu25gp9ycz7zpwkjxys6j3vduxku0v59dq6lsq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zpnepns,
+            sign17herft0wtpkm6w6vgch2up0gk352hapwqtceg8r8943wqd4gwcqjytgq7fq7ffc9ss30dpn7spdvzp0zxsrk9rh3ysmyeg4eyjk0zq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zdpdduj,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -90,7 +90,7 @@ program test_flight_markets.aleo {
     fn reg_deadline_le_close_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 4field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 100000000u32 },
-            sign1vmeqqptuspuaf4hdze5fc0zdqcheejmd8fltx05vnw5g3mg0fgq08984g50n6vhag9ytcudhwwalk8kwg32y602vtl70rwpl9sr66qzpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zggyuj8,
+            sign1wnlsrg0rngm72cv9yz3a8xczyu46pgcdjjj9k583rvqy3natyqq7yvcj86vkmvcw0ckj2a7gqvtrx8yt7shys24yx09wpskpm607uq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z2wa532,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -103,7 +103,7 @@ program test_flight_markets.aleo {
     fn reg_bad_kind_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 5field, kind: 3u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1jf4jfahwsgaate92xsrnxvnurmp2ayryhm2ekzke6y6h35plqvpar0h3mp5rnnu6t7jvn3774sx3prlx0x2hjs0n9qgdznlawx05wqzpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zcn83xq,
+            sign1u89mps8lzvc7g88lf6aal7nq3m4ecnned92f7lr3hmdgy4stuvp8xemja4jdchdl2kutu68d35g46ve7ffamjyvxl0jrvl7ul0ap2qzpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zfuvrkc,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -116,10 +116,10 @@ program test_flight_markets.aleo {
     fn res_before_close_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::resolve_flight(flight_markets.aleo::FlightResult { version: 1u8, flight_key: 1field, status: 1u8, actual_time: 3000u64, evidence_hash: 7field },
-            sign1wej9vx25ytemq9t2v9tktp9cfyuvw0r276scv4x3kwuluf6mlqppt8tah2fe3w2qjlslp7juxkqnrvdmu7dwj6wzg0j80ap7agwf7q2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zga358s,
+            sign19ueugu8q0eedv9yle4jg0gtkkkx3yttunylcsty9xaf48np8wqqjnqxza2w9csqn48cs38ezx072ydqlcqyuc85k3fzkaxnmdn6huq2pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z96m8pf,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -133,7 +133,7 @@ program test_flight_markets.aleo {
     fn res_unregistered_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::resolve_flight(flight_markets.aleo::FlightResult { version: 1u8, flight_key: 99field, status: 2u8, actual_time: 0u64, evidence_hash: 7field },
-            sign1908gm2ztftvx7lsana4g362apu4g80s6rnemkjut42upswsvmcpjcnruuexmsw3t90fjx4p747u544rwpnq8uwnplpd2zz9nwcqzjq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z470dl6,
+            sign1hajes48c300s8uuj2adjhjn87xutntl75ru7v6dwpepfwzc9l5pfdngvcas9f9gm393s4jkuqjwrcney6tvn2zanvxrej3mwwxjqwq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zg74l2y,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -146,10 +146,10 @@ program test_flight_markets.aleo {
     fn res_completed_no_time_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::resolve_flight(flight_markets.aleo::FlightResult { version: 1u8, flight_key: 1field, status: 1u8, actual_time: 0u64, evidence_hash: 7field },
-            sign1x4gngssql7p8vzrh0wzvpz6mersvhn98xl95t3gfh90yw8wfgypxpdfwn9063347yqg3wjzmhxtc4xhww333avz7jqr84sql86pygq6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zj4zmf5,
+            sign1yzgxm6246ssp0p5qzf2c9j2sasha3vpfxsc0nlw0m49x484xycpageqm6yhahftfzjkachugczhrex922teapjaz36sxqpky4agu6q6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zhdsy3e,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -163,10 +163,10 @@ program test_flight_markets.aleo {
     fn res_cancelled_w_time_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::resolve_flight(flight_markets.aleo::FlightResult { version: 1u8, flight_key: 1field, status: 2u8, actual_time: 3000u64, evidence_hash: 7field },
-            sign1ngv8zlerycz9q9rz5xm5yzywv4p36my00nq9p96tnq4jnvrgesqkfh0dxspfhqdxknkcv63g2jdrv64zvr9l8dxay8nuupjg9n29xqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zgt4ss0,
+            sign157nywrtkerfqpq5un3suk9zsgyjfd7e4e8ynl3huw3vpkj5guuqj254k232syzdfyvc9ssmv3ghwg5z32a2fkszca9harmh20mwrqqzpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zpqk5lp,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -180,10 +180,10 @@ program test_flight_markets.aleo {
     fn res_unknown_status_fails() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::resolve_flight(flight_markets.aleo::FlightResult { version: 1u8, flight_key: 1field, status: 4u8, actual_time: 0u64, evidence_hash: 7field },
-            sign10wv7ujyfjxxrgjkk5smjc63k3x5umj8xwqv9azwj5j08uap0vgpdtqyu7ymkak4n8yrnd87e2e033u6wpp97rkrnxncwr6rwaumn6q6pucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3ztp67zs,
+            sign1xlkr25d7fmgzgrlffl82c6qf6fdhf509kqfa2nqfzkglkcfv85px54u3hf5mgt326pg3r0k8fe3dsegutyjtmwfflw26rq2jfwjz6qjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zazzzl7,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -208,7 +208,7 @@ program test_flight_markets.aleo {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::set_verifier(aleo1pq4p3a5xfqsr2ak8qp5m3e522g8mcry6gj72jut6qc0y0hmaz59qsk7e8z);
         let f2: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign1y8z398kgs3rn4gvlwf7zrseylcats388q8sqc7tn3synpd6dmcqykt20v20mlcxweq6g535lg9cp7x674dxs772d8pxp3gx7vrvecppkca0v5cwd04jltqz0jwr28xrjgqsz4maz63lxf9sgat6nsluypv2lsenn5ucsjtq2yg5xw06p7xdyxg9w29vryahy4caaqfvtl70qkrykv5d,
+            sign14h06lfh6u43rq4xk7j3dhww9k2m0dxcewy9ke2lmpu3d9qryksqpf4zttvvl7pzjdjf9hjvkjkycpljezgmrvdkdqflaj8n3slvxjqfkca0v5cwd04jltqz0jwr28xrjgqsz4maz63lxf9sgat6nsluypv2lsenn5ucsjtq2yg5xw06p7xdyxg9w29vryahy4caaqfvtl70qksgklql,
             aleo1pq4p3a5xfqsr2ak8qp5m3e522g8mcry6gj72jut6qc0y0hmaz59qsk7e8z);
         return final {
             f0.run();
@@ -224,7 +224,7 @@ program test_flight_markets.aleo {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::set_verifier(aleo1pq4p3a5xfqsr2ak8qp5m3e522g8mcry6gj72jut6qc0y0hmaz59qsk7e8z);
         let f2: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         return final {
             f0.run();
@@ -303,7 +303,7 @@ program test_flight_markets.aleo {
     fn join_shares_adds_amounts() -> Final {
         let f0: Final = flight_markets.aleo::init(aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f1: Final = flight_markets.aleo::register_flight(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 },
-            sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67,
+            sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl,
             aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
         let f2: Final = flight_markets.aleo::create_market(1field, 30u32);
         let (nft, f3): (flight_markets.aleo::PositionNFT, Final) = flight_markets.aleo::add_liquidity_public(7field, 0u64, 100000000u64, 5000u16);
@@ -328,13 +328,13 @@ program test_flight_markets.aleo {
 
     @test
     fn verify_only_valid_sig() {
-        flight_markets.aleo::verify_only(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 }, sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
+        flight_markets.aleo::verify_only(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000000u32, deadline_height: 200000000u32 }, sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
     }
 
     @test
     @should_fail
     fn verify_only_tampered_fails() {
-        flight_markets.aleo::verify_only(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000001u32, deadline_height: 200000000u32 }, sign19mlsqj05s7wcm57ljc7yndluemh0c2q5234770fxmaumvd7n2vqccw8mjnax2d45qz7s36nlqp0q2gnnnayd3jnur4q04lhffd8qvqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3zw0cn67, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
+        flight_markets.aleo::verify_only(flight_markets.aleo::FlightRegistration { version: 1u8, flight_key: 1field, kind: 1u8, scheduled_time: 1000u64, close_height: 100000001u32, deadline_height: 200000000u32 }, sign1ahh75g3efkxcmrr9u4d3d0vqe44c29q6qnym2vlwk0jgvhvr9cqs67w03737k4hs0gpcutm5wc6u2j65zyy40dvykn6acu98xzphxqjpucjnyz5dt4acfgrtrzrzhql59zyxmw3wzuql0vnyql78fgy3qkjkrwwl0cnyfyttpn9c5zlytwzmt4gkv2l50lj0tru6r556aez3z8rdjgl, aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33);
     }
 
     @noupgrade

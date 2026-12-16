@@ -1,6 +1,7 @@
 // Market maker for flight_markets.aleo. It registers upcoming MSY flights through the
-// publisher, opens the late-by-THRESHOLD market for each, and seeds its pool. Once a market
-// is settled (the publisher does that), it takes the liquidity out again.
+// publisher and opens and seeds markets on them: late by THRESHOLD minutes (arrivals), bags
+// on the expected carousel (arrivals) and a gate change before departure (departures). Once a
+// market is settled (the publisher does that), it takes the liquidity out again.
 //
 //   MAKER_PRIVATE_KEY=APrivateKey1... node maker/market-maker.mjs          # loop
 //   MAKER_PRIVATE_KEY=APrivateKey1... node maker/market-maker.mjs --once   # one pass
@@ -16,7 +17,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
-import {OPEN, exitPlan, member, randomField as fieldFrom} from "../runway-chain-math.mjs";
+import {MARKET_CAROUSEL, MARKET_DELAY, MARKET_GATE, OPEN, carouselCode, carouselName, exitPlan, member, randomField as fieldFrom} from "../runway-chain-math.mjs";
 
 export {OPEN, SETTLED_NO, SETTLED_YES, VOID, exitPlan, member} from "../runway-chain-math.mjs";
 
@@ -37,6 +38,9 @@ export function readConfig(env = process.env) {
     airlines: new Set((env.MAKER_AIRLINES ?? "DL,UA,AA").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean)),
     kind: env.MAKER_KIND === "D" ? "D" : "A",
     threshold: number("MAKER_THRESHOLD_MIN", 30),
+    // Which markets to open: delay (late by MAKER_THRESHOLD_MIN, on MAKER_KIND flights),
+    // carousel (arrivals) and gate (departures).
+    markets: new Set((env.MAKER_MARKETS ?? "delay,carousel,gate").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean)),
     liquidity: Math.round(number("MAKER_LIQUIDITY_CREDITS", 25) * MICRO),
     maxOpen: number("MAKER_MAX_OPEN", 8),
     pollMs: number("MAKER_POLL_SECS", 60) * 1000,
@@ -53,14 +57,46 @@ export function initialYesBps(delayMinutes, thresholdMinutes) {
   return Math.round(Math.min(0.9, Math.max(0.05, probability)) * 10000);
 }
 
-// The flights worth opening next, soonest first.
-export function eligibleFlights(flights, {airlines, threshold, minLeadMin, known, now = Date.now() / 1000}) {
-  return flights
-    .filter((flight) => airlines.has(flight.airline) && !FINAL_STATUSES.has(flight.status) &&
-      flight.scheduled_time - now >= (minLeadMin + 5) * 60 && !known.has(flight.flight_key) &&
-      !["failed", "gave_up"].includes(flight.reg_status) &&
-      !flight.markets.some((market) => market.threshold_minutes === threshold))
-    .sort((a, b) => a.scheduled_time - b.scheduled_time);
+// The carousel an arrival's bags will most likely come out on: the feed's, once it shows one,
+// else the one the airline's other flights use most today. 0 if there is no clue.
+export function expectedCarousel(flight, flights) {
+  const shown = carouselCode(flight.bags);
+  if (shown) return {carousel: shown, shown: true};
+  const counts = new Map();
+  for (const other of flights) {
+    const code = other.kind === 1 && other.airline === flight.airline ? carouselCode(other.bags) : 0;
+    if (code) counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  const [carousel] = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [0];
+  return {carousel, shown: false};
+}
+
+export const marketKey = (flightKey, kind, param) => `${flightKey}:${kind}:${param}`;
+
+// The markets worth opening next, soonest flight first: each with its kind, parameter and
+// opening YES price. Flights the maker already holds that market on, or that already have it,
+// are skipped.
+export function eligibleMarkets(flights, {airlines, threshold, kind = "A", markets = new Set(["delay"]), minLeadMin, known, now = Date.now() / 1000}) {
+  const picks = [];
+  const upcoming = flights.filter((flight) => airlines.has(flight.airline) && !FINAL_STATUSES.has(flight.status) &&
+    flight.scheduled_time - now >= (minLeadMin + 5) * 60 && !["failed", "gave_up"].includes(flight.reg_status));
+  for (const flight of upcoming) {
+    const has = (k, p) => known.has(marketKey(flight.flight_key, k, p)) ||
+      flight.markets.some((market) => Number(market.kind ?? MARKET_DELAY) === k && Number(market.param ?? market.threshold_minutes) === p);
+    const add = (k, p, bps, label) => { if (!has(k, p)) picks.push({flight, kind: k, param: p, bps, label}); };
+    if (markets.has("delay") && flight.kind === (kind === "D" ? 2 : 1)) {
+      add(MARKET_DELAY, threshold, initialYesBps(flight.delay_minutes, threshold), `late by ${threshold}+`);
+    }
+    if (markets.has("carousel") && flight.kind === 1) {
+      const {carousel, shown} = expectedCarousel(flight, flights);
+      // Shown carousels rarely move; a guess from the airline's habits is weaker.
+      if (carousel) add(MARKET_CAROUSEL, carousel, shown ? 8500 : 6000, `carousel ${carouselName(carousel)}`);
+    }
+    if (markets.has("gate") && flight.kind === 2 && String(flight.gate ?? "").trim()) {
+      add(MARKET_GATE, 0, 1000, "gate change");
+    }
+  }
+  return picks.sort((a, b) => a.flight.scheduled_time - b.flight.scheduled_time);
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,38 +166,47 @@ export class Maker {
     throw new Error(`timed out waiting for ${what}`);
   }
 
-  async findMarket(flightKey) {
+  async findMarket(flightKey, kind, param) {
     const count = Number(String(await this.mapping("market_count", "0u8") ?? "0").replace(/u64$/, ""));
     for (let id = count - 1; id >= 0; id--) {
       const market = await this.mapping("markets", `${id}u64`);
-      if (market && member(market, "flight_key") === flightKey && Number(member(market, "threshold_minutes")) === this.config.threshold) return id;
+      if (!market || member(market, "flight_key") !== flightKey) continue;
+      const threshold = Number(member(market, "threshold_minutes"));
+      if (kind === MARKET_DELAY ? threshold === param : threshold === 0 && await this.isType(id, kind, param)) return id;
     }
     return null;
   }
 
-  async open(flight) {
-    log("open", flight.canonical_id);
+  async isType(id, kind, param) {
+    const type = await this.mapping("market_types", `${id}u64`);
+    return Boolean(type) && Number(member(type, "kind")) === kind && Number(member(type, "param")) === param;
+  }
+
+  async open({flight, kind, param, bps, label}) {
+    log("open", flight.canonical_id, label);
     const registered = await this.api("/flights/register", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({canonical_id: flight.canonical_id})});
     if (registered.reg_status !== "confirmed") {
       await this.until(`registration of ${flight.canonical_id}`, async () => (await this.api(`/api/flights/${flight.flight_key}`)).reg_status === "confirmed");
     }
-    let marketId = await this.findMarket(flight.flight_key);
+    // A gate-change market needs the gate the publisher signed at registration.
+    if (kind === MARKET_GATE) await this.until(`the baseline gate of ${flight.canonical_id}`, () => this.mapping("baselines", `${flight.flight_key}field`));
+    let marketId = await this.findMarket(flight.flight_key, kind, param);
     if (marketId === null) {
-      await this.execute("create_market", [`${flight.flight_key}field`, `${this.config.threshold}u32`]);
-      marketId = await this.until("the market", async () => { const id = await this.findMarket(flight.flight_key); return id === null ? null : {id}; }).then((found) => found.id);
+      if (kind === MARKET_DELAY) await this.execute("create_market", [`${flight.flight_key}field`, `${param}u32`]);
+      else await this.execute("create_typed_market", [`${flight.flight_key}field`, `${kind}u8`, `${param}u32`]);
+      marketId = await this.until("the market", async () => { const id = await this.findMarket(flight.flight_key, kind, param); return id === null ? null : {id}; }).then((found) => found.id);
     }
-    const bps = initialYesBps(flight.delay_minutes, this.config.threshold);
     const seed = randomField();
     const added = await this.execute("add_liquidity_public", [seed, `${marketId}u64`, `${this.config.liquidity}u64`, `${bps}u16`]);
     const nft = added.outputs[0];
     const position = {
-      canonical_id: flight.canonical_id, flight_key: flight.flight_key, deadline_height: flight.deadline_height,
+      canonical_id: flight.canonical_id, flight_key: flight.flight_key, deadline_height: flight.deadline_height, kind, param,
       market_id: marketId, position_id: member(nft, "position_id"), nft, status: "open", opened_at: Date.now(), init_yes_bps: bps,
     };
     this.state.positions.push(position);
     await this.save();
     await this.until("the position", () => this.mapping("positions", `${position.position_id}field`));
-    log("seeded", flight.canonical_id, `market ${marketId}`, `${this.config.liquidity / MICRO} credits at ${bps / 100}% YES`);
+    log("seeded", flight.canonical_id, label, `market ${marketId}`, `${this.config.liquidity / MICRO} credits at ${bps / 100}% YES`);
   }
 
   // Moves a private credits record back to the maker's public balance so it can be reused.
@@ -215,13 +260,15 @@ export class Maker {
     }
     const open = this.state.positions.filter((item) => item.status === "open").length;
     if (open >= this.config.maxOpen) return;
-    const flights = await this.api(`/api/flights?kind=${this.config.kind}`);
-    const candidates = eligibleFlights(flights, {
-      airlines: this.config.airlines, threshold: this.config.threshold, minLeadMin: this.chain.min_lead_min ?? 45,
-      known: new Set(this.state.positions.map((item) => item.flight_key)),
+    const flights = await this.api("/api/flights");
+    const candidates = eligibleMarkets(flights, {
+      airlines: this.config.airlines, threshold: this.config.threshold, kind: this.config.kind, markets: this.config.markets,
+      minLeadMin: this.chain.min_lead_min ?? 45,
+      // Positions from before market types are delay markets.
+      known: new Set(this.state.positions.map((item) => marketKey(item.flight_key, item.kind ?? MARKET_DELAY, item.param ?? this.config.threshold))),
     });
-    for (const flight of candidates.slice(0, this.config.maxOpen - open)) {
-      try { await this.open(flight); } catch (error) { log("open failed", flight.canonical_id, error.message); }
+    for (const pick of candidates.slice(0, this.config.maxOpen - open)) {
+      try { await this.open(pick); } catch (error) { log("open failed", pick.flight.canonical_id, pick.label, error.message); }
     }
   }
 }

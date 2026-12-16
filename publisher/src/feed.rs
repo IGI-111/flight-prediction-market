@@ -28,6 +28,9 @@ struct RawRow {
     actual_time: Option<String>,
     #[serde(default)]
     gate: Option<String>,
+    /// Baggage carousel for arrivals ("1".."6", "INT"), filled a few hours before landing.
+    #[serde(default)]
+    bags: Option<String>,
     #[serde(default)]
     remarks: Option<String>,
 }
@@ -92,6 +95,8 @@ pub struct FeedFlight {
     pub flight_number: String,
     pub city: String,
     pub gate: String,
+    /// Baggage carousel, "" until the feed shows one.
+    pub bags: String,
     pub date: String,
     /// unix seconds
     pub scheduled_time: i64,
@@ -149,6 +154,7 @@ fn parse_row(row: RawRow) -> Result<FeedFlight> {
         flight_number,
         city: row.city.unwrap_or_default().trim().to_string(),
         gate: row.gate.unwrap_or_default().trim().to_string(),
+        bags: row.bags.unwrap_or_default().trim().to_string(),
         date,
         scheduled_time: local_to_unix(&row.scheduled_time)?,
         actual_time,

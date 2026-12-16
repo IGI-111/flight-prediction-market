@@ -9,6 +9,41 @@ export const SIDE_YES = 1, SIDE_NO = 2;
 export const OPEN = 0, SETTLED_YES = 1, SETTLED_NO = 2, VOID = 3;
 export const OUT_SHARES = 1, OUT_CREDITS = 2;
 
+// Market kinds (`MarketType.kind` on-chain): late by `param` minutes, bags on carousel
+// `param`, gate change before departure.
+export const MARKET_DELAY = 1, MARKET_CAROUSEL = 2, MARKET_GATE = 3;
+
+// Baggage carousel as the contract counts it: "1".."9" as is, "INT" is 10, anything else 0.
+export function carouselCode(bags) {
+  const text = String(bags ?? "").trim();
+  if (/^[1-9]$/.test(text)) return Number(text);
+  return text.toUpperCase() === "INT" ? 10 : 0;
+}
+
+export function carouselName(code) {
+  return Number(code) === 10 ? "INT" : String(code);
+}
+
+// What a mirrored market asks. Markets from before market types read as delay markets.
+export function marketKind(market) {
+  return {kind: Number(market.kind ?? MARKET_DELAY), param: Number(market.param ?? market.threshold_minutes)};
+}
+
+export function marketQuestion(market) {
+  const {kind, param} = marketKind(market);
+  if (kind === MARKET_CAROUSEL) return `Bags on carousel ${carouselName(param)}`;
+  if (kind === MARKET_GATE) return "Gate change before departure";
+  return `Late by ${param}+ min`;
+}
+
+// Names for the YES and NO side of a market.
+export function sideNames(market) {
+  const {kind, param} = marketKind(market);
+  if (kind === MARKET_CAROUSEL) return {yes: `Carousel ${carouselName(param)}`, no: "Other carousel"};
+  if (kind === MARKET_GATE) return {yes: "Gate changes", no: "Same gate"};
+  return {yes: "Late", no: "Not late"};
+}
+
 export function isqrt(value) {
   if (value < 2n) return value;
   let low = 1n, high = 1n << BigInt(value.toString(2).length / 2 + 1 | 0);

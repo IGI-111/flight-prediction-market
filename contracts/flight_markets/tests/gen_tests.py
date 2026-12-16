@@ -421,6 +421,100 @@ plain = [
 ]
 
 
+# --- market types: baseline/final details, carousel and gate-change markets --------
+D = f"{P}::FlightDetails"
+
+
+def det(fk, stage, gate=0, carousel=0):
+    return (f"{{ version: 1u8, flight_key: {fk}field, stage: {stage}u8, gate: {gate}u32, "
+            f"carousel: {carousel}u8 }}")
+
+
+REG_DEP = reg(2, kind=2)            # flight 2 is a departure
+SIG_DEP = sign(VERIFIER_PK, REG_DEP)
+BASE_DEP = det(2, 1, gate=2005)     # baseline: gate B5
+SIG_BASE_DEP = sign(VERIFIER_PK, BASE_DEP)
+FINAL_DEP = det(2, 2, gate=2007)    # final: gate B7
+SIG_FINAL_DEP = sign(VERIFIER_PK, FINAL_DEP)
+BASE_OTHER = sign(OTHER_PK, BASE_DEP)
+MT = f"{P}::market_types.get(0u64)"
+
+
+def dep(k, baseline=True):
+    calls = [k.init(), k.register(REG_DEP, SIG_DEP)]
+    if baseline:
+        calls.append(k.call("register_baseline", f"{D} {BASE_DEP}", SIG_BASE_DEP, VERIFIER))
+    return calls
+
+
+type_tests = []
+k = c(); type_tests.append(t("baseline_after_registration", dep(k),
+                             f"            assert_eq({P}::baselines.get(2field).gate, 2005u32);\n"))
+k = c(); type_tests.append(t("baseline_twice_fails",
+                             dep(k) + [k.call("register_baseline", f"{D} {BASE_DEP}", SIG_BASE_DEP, VERIFIER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("baseline_unregistered_fails",
+                             [k.init(), k.call("register_baseline", f"{D} {BASE_DEP}", SIG_BASE_DEP, VERIFIER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("baseline_final_stage_fails",
+                             dep(k, baseline=False) + [k.call("register_baseline", f"{D} {FINAL_DEP}", SIG_FINAL_DEP, VERIFIER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("baseline_other_signer_fails",
+                             dep(k, baseline=False) + [k.call("register_baseline", f"{D} {BASE_DEP}", BASE_OTHER, OTHER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("details_before_result_fails",
+                             dep(k) + [k.call("resolve_details", f"{D} {FINAL_DEP}", SIG_FINAL_DEP, VERIFIER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("baseline_as_details_fails",
+                             dep(k) + [k.call("resolve_details", f"{D} {BASE_DEP}", SIG_BASE_DEP, VERIFIER)],
+                             should_fail=True))
+k = c(); type_tests.append(t("gate_market_on_departure",
+                             dep(k) + [k.call("create_typed_market", "2field", "3u8", "0u32")],
+                             f"            assert_eq({MT}.kind, 3u8);\n"
+                             f"            assert_eq({MT}.param, 0u32);\n"
+                             f"            assert_eq({M}.threshold_minutes, 0u32);\n"
+                             f"            assert_eq({M}.state, 0u8);\n"))
+k = c(); type_tests.append(t("gate_market_needs_baseline",
+                             dep(k, baseline=False) + [k.call("create_typed_market", "2field", "3u8", "0u32")],
+                             should_fail=True))
+k = c(); type_tests.append(t("gate_market_on_arrival_fails",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_typed_market", "1field", "3u8", "0u32")],
+                             should_fail=True))
+k = c(); type_tests.append(t("gate_param_nonzero_fails",
+                             dep(k) + [k.call("create_typed_market", "2field", "3u8", "1u32")], should_fail=True))
+k = c(); type_tests.append(t("carousel_market_on_arrival",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_typed_market", "1field", "2u8", "4u32")],
+                             f"            assert_eq({MT}.kind, 2u8);\n"
+                             f"            assert_eq({MT}.param, 4u32);\n"))
+k = c(); type_tests.append(t("carousel_on_departure_fails",
+                             dep(k) + [k.call("create_typed_market", "2field", "2u8", "4u32")], should_fail=True))
+k = c(); type_tests.append(t("carousel_out_of_range_fails",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_typed_market", "1field", "2u8", "11u32")],
+                             should_fail=True))
+k = c(); type_tests.append(t("carousel_zero_fails",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_typed_market", "1field", "2u8", "0u32")],
+                             should_fail=True))
+k = c(); type_tests.append(t("typed_market_twice_fails",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_typed_market", "1field", "2u8", "4u32"),
+                              k.call("create_typed_market", "1field", "2u8", "4u32")], should_fail=True))
+k = c(); type_tests.append(t("kinds_share_a_flight",
+                             [k.init(), k.register(REG_A, SIG_A), k.call("create_market", "1field", "30u32"),
+                              k.call("create_typed_market", "1field", "2u8", "4u32"),
+                              k.call("create_typed_market", "1field", "2u8", "1u32")],
+                             f"            assert_eq({P}::market_count.get(0u8), 3u64);\n"
+                             f"            assert(!{P}::market_types.contains(0u64));\n"
+                             f"            assert_eq({P}::market_types.get(2u64).param, 1u32);\n"))
+type_tests.append(raw("typed_market_trades", [
+    f"let f0: Final = {P}::init({VERIFIER}, {VERIFIER});",
+    f"let f1: Final = {P}::register_flight({R} {REG_A},\n            {SIG_A},\n            {VERIFIER});",
+    f"let f2: Final = {P}::create_typed_market(1field, 2u8, 4u32);",
+    add_liq(3),
+    buy(4),
+], f"            assert_eq({M}.yes_pool, {YES_POOL}u64);\n"
+   f"            assert_eq({M}.no_pool, {NO_POOL}u64);\n"
+   f"            assert_eq({M}.collateral, {LIQ + PAY}u64);\n"))
+
+
 def write(program, body):
     src = ("// GENERATED by tests/gen_tests.py — edit the generator, not this file.\n"
            f"import credits.aleo;\nimport {P};\n\nprogram {program}.aleo {{\n"
@@ -433,4 +527,5 @@ def write(program, body):
 write("test_flight_markets", feed_tests + plain)
 write("test_markets", tests[:16])
 write("test_markets_trading", tests[16:])
-print(f"wrote {len(feed_tests) + len(plain) + len(tests)} tests")
+write("test_market_types", type_tests)
+print(f"wrote {len(feed_tests) + len(plain) + len(tests) + len(type_tests)} tests")

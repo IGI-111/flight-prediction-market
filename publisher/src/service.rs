@@ -23,8 +23,8 @@ use tokio::sync::{RwLock, mpsc};
 use crate::{
     chain::{BlockClock, Chain, height_for, literal_u64, struct_member},
     config::Config,
-    db::{self, FlightRow, MarketRow, ResultRow},
-    encoding::{FlightRegistration, FlightResult, STATUS_COMPLETED, evidence_hash},
+    db::{self, DetailsRow, FlightRow, MarketRow, ResultRow},
+    encoding::{FlightDetails, FlightRegistration, FlightResult, MARKET_DELAY, STAGE_BASELINE, STAGE_FINAL, STATUS_COMPLETED, evidence_hash},
     feed::{self, FeedFlight},
     signer::Signer,
 };
@@ -172,7 +172,7 @@ impl App {
             }
             if let Some(f) = flights.iter().find(|f| f.canonical_id == row.canonical_id)
                 && let Some(result) = decide(f) {
-                    self.sign_and_store_result(&row, result, raw, fetched_at).await?;
+                    self.sign_and_store_result(&row, f, result, raw, fetched_at).await?;
                     continue;
                 }
             if fetched_at > row.scheduled_time + self.cfg.deadline_hours * 3600 {
@@ -183,7 +183,7 @@ impl App {
         Ok(())
     }
 
-    async fn sign_and_store_result(self: &Arc<Self>, row: &FlightRow, decided: Decided, raw: &[u8], fetched_at: i64) -> Result<()> {
+    async fn sign_and_store_result(self: &Arc<Self>, row: &FlightRow, f: &FeedFlight, decided: Decided, raw: &[u8], fetched_at: i64) -> Result<()> {
         let (ev_field, ev_sha) = evidence_hash(raw);
         db::insert_snapshot(&self.pool, &ev_sha, raw, fetched_at).await?;
         let result = FlightResult { flight_key: row.flight_key.clone(), status: decided.status, actual_time: decided.actual_time, evidence_hash: ev_field.clone() };
@@ -205,7 +205,33 @@ impl App {
         // Insert first: the primary key guarantees we never sign two results for one flight.
         if db::insert_result(&self.pool, &stored).await? {
             tracing::info!(flight = %row.canonical_id, status = decided.status, actual_time = decided.actual_time, "signed result");
+            // Gate and carousel as the feed shows them with the final status, for carousel and
+            // gate-change markets. Signed once, like the result.
+            self.store_details(&row.flight_key, STAGE_FINAL, &f.gate, &f.bags, fetched_at).await?;
             self.enqueue_resolve(&row.flight_key);
+        }
+        Ok(())
+    }
+
+    /// Signs the flight's gate and carousel for `stage` and stores them, unless already stored.
+    async fn store_details(&self, key: &str, stage: u8, gate: &str, bags: &str, at: i64) -> Result<()> {
+        let d = FlightDetails::new(key, stage, gate, bags);
+        let value = d.to_plaintext();
+        let signature = self.signer()?.sign_value(&value)?;
+        let row = DetailsRow {
+            flight_key: key.to_string(),
+            stage: stage as i64,
+            gate: d.gate as i64,
+            carousel: d.carousel as i64,
+            value,
+            signature,
+            tx_id: None,
+            tx_status: "pending".into(),
+            tx_error: None,
+            signed_at: at,
+        };
+        if db::insert_details(&self.pool, &row).await? {
+            tracing::info!(flight_key = %key, stage, gate = d.gate, carousel = d.carousel, "signed details");
         }
         Ok(())
     }
@@ -245,6 +271,8 @@ impl App {
         let sig = signer.sign_value(&value)?;
         if db::set_registration(&self.pool, &row.flight_key, close_height, deadline_height, &value, &sig).await? {
             tracing::info!(flight = %canonical_id, close_height, deadline_height, avg_block_secs = avg, "signed registration");
+            // The gate right now is the baseline gate-change markets compare against.
+            self.store_details(&row.flight_key, STAGE_BASELINE, &row.gate, &row.bags, t).await?;
             self.enqueue_register(&row.flight_key);
         }
         Ok(db::flight(&self.pool, &row.flight_key).await?.expect("row exists"))
@@ -259,6 +287,13 @@ impl App {
         }
         for r in db::unconfirmed_results(&self.pool).await? {
             self.enqueue_resolve(&r.flight_key);
+        }
+        for d in db::unconfirmed_details(&self.pool).await? {
+            if d.stage == STAGE_BASELINE as i64 {
+                self.enqueue_register(&d.flight_key);
+            } else {
+                self.enqueue_resolve(&d.flight_key);
+            }
         }
         Ok(())
     }
@@ -304,12 +339,12 @@ impl App {
     async fn process_register(self: &Arc<Self>, key: &str) -> Result<()> {
         let row = db::flight(&self.pool, key).await?.ok_or_else(|| anyhow!("unknown flight {key}"))?;
         if row.reg_status.as_deref() == Some("confirmed") {
-            return Ok(());
+            return self.process_baseline(key).await;
         }
         let field_key = format!("{key}field");
         if self.on_chain("flights", &field_key).await?.is_some() {
             db::set_reg_status(&self.pool, key, "confirmed", None, None).await?;
-            return Ok(());
+            return self.process_baseline(key).await;
         }
         let close = row.close_height.unwrap_or(0) as u32;
         if self.chain.height().await? >= close {
@@ -328,6 +363,7 @@ impl App {
         if self.wait_for(|| { let app = app.clone(); let fk = fk.clone(); async move { Ok(app.on_chain("flights", &fk).await?.is_some()) } }).await? {
             db::set_reg_status(&self.pool, key, "confirmed", None, None).await?;
             tracing::info!(flight = %row.canonical_id, "registration confirmed");
+            self.process_baseline(key).await?;
         } else {
             let msg = attempt.err().map(|e| format!("{e:#}")).unwrap_or_else(|| "not confirmed in time".into());
             db::set_reg_status(&self.pool, key, "failed", None, Some(&msg)).await?;
@@ -376,15 +412,82 @@ impl App {
             db::set_resolve_state(&self.pool, key, "done").await?;
             tracing::info!(flight = %row.canonical_id, "result confirmed on-chain");
         }
+        let details_done = self.process_final_details(key).await?;
         if self.cfg.auto_settle {
             self.refresh_markets().await?;
             for m in db::markets_for(&self.pool, key).await? {
-                if m.state == 0 {
+                if m.state == 0 && (m.kind == MARKET_DELAY as i64 || details_done) {
                     self.enqueue_settle(m.market_id);
                 }
             }
         }
         Ok(())
+    }
+
+    /// Puts the baseline gate on-chain while the flight is still open; gate-change markets
+    /// need it. Flights registered before market types existed have none.
+    async fn process_baseline(self: &Arc<Self>, key: &str) -> Result<()> {
+        let Some(d) = db::details(&self.pool, key, STAGE_BASELINE as i64).await? else { return Ok(()) };
+        if d.tx_status == "confirmed" {
+            return Ok(());
+        }
+        let field_key = format!("{key}field");
+        if self.on_chain("baselines", &field_key).await?.is_some() {
+            return db::set_details_status(&self.pool, key, d.stage, "confirmed", None, None).await;
+        }
+        let close = db::flight(&self.pool, key).await?.and_then(|f| f.close_height).unwrap_or(0) as u32;
+        if self.chain.height().await? >= close {
+            return db::set_details_status(&self.pool, key, d.stage, "failed", None, Some("close height passed before the baseline")).await;
+        }
+        let attempt = self.chain.execute("register_baseline", &[d.value.clone(), d.signature.clone(), self.signer()?.address()]).await;
+        match &attempt {
+            Ok(tx) => db::set_details_status(&self.pool, key, d.stage, "submitted", Some(tx), None).await?,
+            Err(e) => tracing::warn!(flight_key = %key, error = %format!("{e:#}"), "register_baseline submit failed"),
+        }
+        let app = self.clone();
+        let fk = field_key.clone();
+        if self.wait_for(|| { let app = app.clone(); let fk = fk.clone(); async move { Ok(app.on_chain("baselines", &fk).await?.is_some()) } }).await? {
+            db::set_details_status(&self.pool, key, d.stage, "confirmed", None, None).await?;
+            tracing::info!(flight_key = %key, "baseline confirmed");
+        } else {
+            let msg = attempt.err().map(|e| format!("{e:#}")).unwrap_or_else(|| "not confirmed in time".into());
+            db::set_details_status(&self.pool, key, d.stage, "failed", None, Some(&msg)).await?;
+            if self.chain.height().await.unwrap_or(u32::MAX) < close {
+                self.enqueue_later(Job::Register(key.to_string()), Duration::from_secs(30));
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the final gate and carousel on-chain after the result. Returns whether they are
+    /// there; carousel and gate-change markets settle only then. Retries itself on failure.
+    async fn process_final_details(self: &Arc<Self>, key: &str) -> Result<bool> {
+        let Some(d) = db::details(&self.pool, key, STAGE_FINAL as i64).await? else { return Ok(false) };
+        if d.tx_status == "confirmed" {
+            return Ok(true);
+        }
+        let field_key = format!("{key}field");
+        if self.on_chain("details", &field_key).await?.is_some() {
+            db::set_details_status(&self.pool, key, d.stage, "confirmed", None, None).await?;
+            return Ok(true);
+        }
+        let attempt = self.chain.execute("resolve_details", &[d.value.clone(), d.signature.clone(), self.signer()?.address()]).await;
+        match &attempt {
+            Ok(tx) => db::set_details_status(&self.pool, key, d.stage, "submitted", Some(tx), None).await?,
+            Err(e) => tracing::warn!(flight_key = %key, error = %format!("{e:#}"), "resolve_details submit failed"),
+        }
+        let app = self.clone();
+        let fk = field_key.clone();
+        if self.wait_for(|| { let app = app.clone(); let fk = fk.clone(); async move { Ok(app.on_chain("details", &fk).await?.is_some()) } }).await? {
+            db::set_details_status(&self.pool, key, d.stage, "confirmed", None, None).await?;
+            tracing::info!(flight_key = %key, "details confirmed on-chain");
+            Ok(true)
+        } else {
+            let msg = attempt.err().map(|e| format!("{e:#}")).unwrap_or_else(|| "not confirmed in time".into());
+            db::set_details_status(&self.pool, key, d.stage, "failed", None, Some(&msg)).await?;
+            self.enqueue_later(Job::Resolve(key.to_string()), Duration::from_secs(60));
+            Ok(false)
+        }
     }
 
     async fn process_settle(self: &Arc<Self>, id: i64) -> Result<()> {
@@ -408,10 +511,20 @@ impl App {
     pub async fn refresh_market(&self, id: i64) -> Result<Option<MarketRow>> {
         let Some(v) = self.on_chain("markets", &format!("{id}u64")).await? else { return Ok(None) };
         let fk = struct_member(&v, "flight_key")?;
+        let threshold_minutes = literal_u64(&struct_member(&v, "threshold_minutes")?)? as i64;
+        let (kind, param) = match db::market(&self.pool, id).await? {
+            Some(known) => (known.kind, known.param),
+            None => match self.on_chain("market_types", &format!("{id}u64")).await? {
+                Some(t) => (literal_u64(&struct_member(&t, "kind")?)? as i64, literal_u64(&struct_member(&t, "param")?)? as i64),
+                None => (MARKET_DELAY as i64, threshold_minutes),
+            },
+        };
         let m = MarketRow {
             market_id: id,
             flight_key: fk.trim_end_matches("field").to_string(),
-            threshold_minutes: literal_u64(&struct_member(&v, "threshold_minutes")?)? as i64,
+            threshold_minutes,
+            kind,
+            param,
             yes_pool: literal_u64(&struct_member(&v, "yes_pool")?)? as i64,
             no_pool: literal_u64(&struct_member(&v, "no_pool")?)? as i64,
             state: literal_u64(&struct_member(&v, "state")?)? as i64,
@@ -431,6 +544,11 @@ impl App {
         }
         for m in db::markets(&self.pool).await?.into_iter().filter(|m| m.state == 0) {
             if !db::result(&self.pool, &m.flight_key).await?.is_some_and(|r| r.tx_status == "confirmed") {
+                continue;
+            }
+            if m.kind != MARKET_DELAY as i64
+                && !db::details(&self.pool, &m.flight_key, STAGE_FINAL as i64).await?.is_some_and(|d| d.tx_status == "confirmed")
+            {
                 continue;
             }
             let due = {
@@ -520,6 +638,7 @@ mod tests {
             flight_number: "1".into(),
             city: "Atlanta".into(),
             gate: "C8".into(),
+            bags: "1".into(),
             date: "2026-12-15".into(),
             scheduled_time: 1_000_000,
             actual_time: actual,

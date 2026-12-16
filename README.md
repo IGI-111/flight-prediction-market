@@ -1,6 +1,6 @@
 # Runway
 
-Runway runs flight-delay markets on Aleo for Louis Armstrong New Orleans International Airport (MSY). Every arrival and departure on the free MSY flight-status feed (`flymsy.com`) can have a market: will it be late by 30 minutes or more, yes or no. You trade in Aleo credits from your own wallet. A verifier key signs what the feed reported, and the contract computes each outcome on-chain.
+Runway runs flight-delay markets on Aleo for Louis Armstrong New Orleans International Airport (MSY). Every arrival and departure on the free MSY flight-status feed (`flymsy.com`) can have markets, each a yes-or-no question: will it be late by 30 minutes or more, will the bags of an arrival come out on a given carousel, and will a departure change gates before it leaves. You trade in Aleo credits from your own wallet. A verifier key signs what the feed reported, and the contract computes each outcome on-chain.
 
 Prices come from a constant-product pool that anyone can fund. A trade takes two wallet approvals, like Shield Swap: the swap, then the claim that delivers private shares or credits. Amounts are public; who holds them is not. `docs/03-amm-markets.md` has the details.
 
@@ -46,7 +46,7 @@ Use `--live` to run against real MSY flights instead.
 | Specs and shared formats | `docs/` (start with `00-overview.md`; markets are in `03-amm-markets.md`) |
 | Leo contract: registration, results and AMM markets | `contracts/flight_markets/`, deploy steps in `contracts/DEPLOY.md` |
 | Publisher (Rust): polls the feed, signs, submits, settles, serves the page and a JSON API | `publisher/` (see its README) |
-| Market maker: opens a market per upcoming flight and seeds its pool | `maker/market-maker.mjs` |
+| Market maker: opens delay, carousel and gate-change markets on upcoming flights and seeds their pools | `maker/market-maker.mjs` |
 | Page: board, ticket, positions and wallet bridge; radar | `runway-chain.js`, `chain.js`; `runway.js` |
 
 ## Development

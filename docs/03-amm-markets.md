@@ -4,7 +4,17 @@ This replaces the stub parimutuel markets of `01-contract-spec.md` (§4–§6.10
 
 ## 1. What a market is
 
-A market asks whether one flight is late by at least `threshold_minutes`. It has two kinds of share, YES (late) and NO. One share of the winning side pays one microcredit, so a price is a probability.
+A market asks one yes-or-no question about a flight. It has two kinds of share, YES and NO. One share of the winning side pays one microcredit, so a price is a probability.
+
+| Kind | Question | Flights | Parameter | YES when |
+|---|---|---|---|---|
+| 1, delay | late by `param` minutes? | both | 15, 30, 45, 60, 120 or 180 | completed at least `param` minutes after schedule, or cancelled or diverted |
+| 2, carousel | bags on carousel `param`? | arrivals | 1–9, 10 for "INT" | the final details show that carousel |
+| 3, gate change | gate change before departure? | departures | 0 | the final gate is set and differs from the baseline gate |
+
+Delay markets come from `create_market` and keep their threshold in `Market.threshold_minutes`. Carousel and gate markets come from `create_typed_market`; their kind and parameter are in `market_types[market_id]`, and `threshold_minutes` is 0.
+
+The verifier signs the gate and carousel twice as `FlightDetails`: once when the flight is registered (`register_baseline`, before `close_height`, stage 1) and once after the result (`resolve_details`, stage 2). Gates are encoded as letter × 1000 + number, so "B12" is 2012; 0 means none. The stage is part of the signed value, so a baseline cannot be replayed as the final details. A gate market can only be created once the baseline is on-chain and shows a gate.
 
 - **Money** is Aleo credits (`credits.aleo`). There is no play balance and no faucet.
 - **Pairs:** every microcredit paid in mints one YES and one NO share. A pair is always worth one microcredit, so `collateral` in the `Market` struct equals what the program owes for that market.
@@ -25,15 +35,17 @@ The model is Shield Swap's: amounts, market and side are public, the owner is no
 
 | Function | Who | Effect |
 |---|---|---|
-| `create_market(flight_key, threshold)` | anyone, before `close_height` | one market per flight and threshold, empty pool |
+| `create_market(flight_key, threshold)` | anyone, before `close_height` | one delay market per flight and threshold, empty pool |
+| `create_typed_market(flight_key, kind, param)` | anyone, before `close_height` | one carousel (kind 2, arrivals) or gate-change (kind 3, departures with a baseline) market per flight and parameter |
+| `register_baseline(details, sig, signer)` / `resolve_details(details, sig, signer)` | the verifier | stores the signed gate and carousel at registration / after the result |
 | `add_liquidity(credits, seed, market, amount, init_yes_bps)` / `add_liquidity_public` | anyone, while trading | mints pairs into the pool at the current price; returns a `PositionNFT`. The first deposit (at least 1 credit) opens the pool at `init_yes_bps` |
 | `remove_liquidity(nft, lp_amount)` | NFT owner, any time | moves the position's share of both reserves to `owed_yes` / `owed_no` |
 | `collect(nft, yes_out, no_out, credits_out)` | NFT owner | pays `credits_out` pairs as credits and the rest as `Share` records |
 | `buy(credits, factor, nonce, market, side, amount_in, min_out)` / `buy_public` | anyone, while trading | swap credits for shares; output waits under `nonce` |
 | `sell(share, factor, nonce, amount_in, min_out)` | share owner, while trading | swap shares for credits; output waits under `nonce` |
 | `claim_shares(factor, nonce, market, side, amount)` / `claim_credits(factor, nonce, amount)` | the trader | second step of a swap |
-| `settle_market(market)` | anyone, once a result is stored | state becomes `SETTLED_YES` or `SETTLED_NO` |
-| `void_market(market)` | anyone, after `deadline_height` with no result | state becomes `VOID` |
+| `settle_market(market)` | anyone, once a result (and for kinds 2 and 3 the final details) is stored | state becomes `SETTLED_YES` or `SETTLED_NO` |
+| `void_market(market)` | anyone, after `deadline_height` with no result (kinds 2 and 3: no final details) | state becomes `VOID` |
 | `redeem(share, payout)` | share owner, after settlement | winning share pays 1, losing 0, void 0.5 per share |
 | `merge(yes, no, amount)` | owner of both | turns pairs back into credits at any time |
 | `join_shares(a, b)` | owner | combines two records of the same market and side |

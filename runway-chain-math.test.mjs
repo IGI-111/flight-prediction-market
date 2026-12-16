@@ -78,3 +78,17 @@ test("random field literals are in range", () => {
   assert.equal(randomField(new Uint8Array(30)), "0field");
   assert.equal(randomField(new Uint8Array(30).fill(255)), (2n ** 240n - 1n) + "field");
 });
+
+test("market kinds: carousel codes, questions and side names", async () => {
+  const {carouselCode, carouselName, marketQuestion, sideNames, MARKET_CAROUSEL, MARKET_GATE} = await import("./runway-chain-math.mjs");
+  assert.equal(carouselCode("4"), 4);
+  assert.equal(carouselCode(" int "), 10);
+  assert.equal(carouselCode(""), 0);
+  assert.equal(carouselCode("12"), 0);
+  assert.equal(carouselName(10), "INT");
+  assert.equal(marketQuestion({threshold_minutes: 30}), "Late by 30+ min");
+  assert.equal(marketQuestion({kind: MARKET_CAROUSEL, param: 10, threshold_minutes: 0}), "Bags on carousel INT");
+  assert.equal(marketQuestion({kind: MARKET_GATE, param: 0, threshold_minutes: 0}), "Gate change before departure");
+  assert.deepEqual(sideNames({kind: MARKET_CAROUSEL, param: 4}), {yes: "Carousel 4", no: "Other carousel"});
+  assert.deepEqual(sideNames({kind: MARKET_GATE, param: 0}), {yes: "Gate changes", no: "Same gate"});
+});

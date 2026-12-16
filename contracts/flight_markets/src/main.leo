@@ -16,6 +16,15 @@ const VERSION: u8 = 1u8;
 const KIND_ARRIVAL: u8 = 1u8;
 const KIND_DEPARTURE: u8 = 2u8;
 
+// Market kinds: late by `param` minutes, bags on carousel `param`, gate changed before departure.
+const MARKET_DELAY: u8 = 1u8;
+const MARKET_CAROUSEL: u8 = 2u8;
+const MARKET_GATE: u8 = 3u8;
+const MAX_CAROUSEL: u32 = 10u32;
+
+const STAGE_BASELINE: u8 = 1u8;
+const STAGE_FINAL: u8 = 2u8;
+
 const STATUS_COMPLETED: u8 = 1u8;
 const STATUS_CANCELLED: u8 = 2u8;
 const STATUS_DIVERTED: u8 = 3u8;
@@ -84,6 +93,25 @@ export struct Market {
 export struct MarketKey {
     flight_key: field,
     threshold_minutes: u32,
+}
+
+// Gate and baggage carousel the feed showed, signed by the verifier. `stage` 1 is the baseline
+// taken when the flight is registered, 2 the final one posted after the result; signing the
+// stage keeps one from being replayed as the other. `gate` encodes the terminal letter and the
+// number ("B12" is 2012, 0 is none), `carousel` is 1-9, 10 for "INT", 0 for none.
+export struct FlightDetails {
+    version: u8,
+    flight_key: field,
+    stage: u8,
+    gate: u32,
+    carousel: u8,
+}
+
+// What a market asks. Delay markets created before market types existed have no entry and
+// read as { kind: MARKET_DELAY, param: threshold_minutes }.
+export struct MarketType {
+    kind: u8,
+    param: u32,
 }
 
 // Result of a swap, waiting for its owner to claim it.
@@ -275,6 +303,11 @@ program flight_markets.aleo {
     mapping used_blinded_addresses: address => bool;
     // Liquidity positions by position id.
     mapping positions: field => Position;
+    // Gate and carousel by flight: when it was registered, and with its final status.
+    mapping baselines: field => FlightDetails;
+    mapping details: field => FlightDetails;
+    // Market kind and parameter, for markets made by create_typed_market.
+    mapping market_types: u64 => MarketType;
 
     // An amount of YES or NO shares of one market.
     record Share {
@@ -366,6 +399,35 @@ program flight_markets.aleo {
         assert(signature::verify(sig, signer, reg));
     }
 
+    // The gate and carousel the feed showed when the flight was registered: the reference for
+    // gate-change markets. Once per flight, before the close height.
+    fn register_baseline(public d: FlightDetails, sig: signature, public signer: address) -> Final {
+        assert(signature::verify(sig, signer, d));
+        assert_eq(d.version, VERSION);
+        assert_eq(d.stage, STAGE_BASELINE);
+        return final {
+            assert_eq(signer, config.get(CFG_VERIFIER));
+            let reg: FlightRegistration = flights.get(d.flight_key);
+            assert(std::ctx::block_height() < reg.close_height);
+            assert(!baselines.contains(d.flight_key));
+            baselines.set(d.flight_key, d);
+        };
+    }
+
+    // The gate and carousel the feed showed with the flight's final status. Only after the
+    // result, which has already closed trading.
+    fn resolve_details(public d: FlightDetails, sig: signature, public signer: address) -> Final {
+        assert(signature::verify(sig, signer, d));
+        assert_eq(d.version, VERSION);
+        assert_eq(d.stage, STAGE_FINAL);
+        return final {
+            assert_eq(signer, config.get(CFG_VERIFIER));
+            assert(results.contains(d.flight_key));
+            assert(!details.contains(d.flight_key));
+            details.set(d.flight_key, d);
+        };
+    }
+
     // -------------------------------------------------------------- markets
 
     // Permissionless: one market per flight and threshold. It trades once it has liquidity.
@@ -393,24 +455,66 @@ program flight_markets.aleo {
         };
     }
 
-    // Permissionless: computes the outcome from the stored signed result.
+    // Permissionless, like create_market, for the other kinds: bags on carousel `param` (an
+    // arrival) or a gate change before departure (a departure with a baseline gate; param 0).
+    fn create_typed_market(public flight_key: field, public market_kind: u8, public param: u32) -> Final {
+        let caller: address = std::ctx::caller();
+        assert((market_kind == MARKET_CAROUSEL && param >= 1u32 && param <= MAX_CAROUSEL) || (market_kind == MARKET_GATE && param == 0u32));
+        // kind * 1000 + param never meets a delay threshold, so the key space is shared safely.
+        let mk: field = BHP256::hash_to_field(MarketKey { flight_key, threshold_minutes: (market_kind as u32) * 1000u32 + param });
+        return final {
+            let reg: FlightRegistration = flights.get(flight_key);
+            assert(std::ctx::block_height() < reg.close_height);
+            let base: FlightDetails = baselines.get_or_use(flight_key, FlightDetails { version: 0u8, flight_key: flight_key, stage: 0u8, gate: 0u32, carousel: 0u8 });
+            assert(market_kind == MARKET_CAROUSEL ? reg.kind == KIND_ARRIVAL : reg.kind == KIND_DEPARTURE && base.gate != 0u32);
+            assert(!market_key_used.get_or_use(mk, false));
+            market_key_used.set(mk, true);
+            let id: u64 = market_count.get_or_use(0u8, 0u64);
+            markets.set(id, Market {
+                flight_key: flight_key,
+                threshold_minutes: 0u32,
+                yes_pool: 0u64,
+                no_pool: 0u64,
+                state: OPEN,
+                creator: caller,
+                lp_supply: 0u64,
+                collateral: 0u64,
+            });
+            market_types.set(id, MarketType { kind: market_kind, param: param });
+            market_count.set(0u8, id + 1u64);
+        };
+    }
+
+    // Permissionless: computes the outcome from the stored signed result, and for carousel and
+    // gate markets from the signed details. Every input is read without halting first (both
+    // sides of a ternary run on-chain), then the kind picks the answer.
     fn settle_market(public market_id: u64) -> Final {
         return final {
             let m: Market = markets.get(market_id);
             assert_eq(m.state, OPEN);
+            let t: MarketType = market_types.get_or_use(market_id, MarketType { kind: MARKET_DELAY, param: m.threshold_minutes });
             let res: FlightResult = results.get(m.flight_key);
             let reg: FlightRegistration = flights.get(m.flight_key);
-            let yes: bool = outcome_yes(res.status, reg.scheduled_time, res.actual_time, m.threshold_minutes);
+            let blank: FlightDetails = FlightDetails { version: 0u8, flight_key: m.flight_key, stage: 0u8, gate: 0u32, carousel: 0u8 };
+            let fin: FlightDetails = details.get_or_use(m.flight_key, blank);
+            let base: FlightDetails = baselines.get_or_use(m.flight_key, blank);
+            assert(t.kind == MARKET_DELAY || details.contains(m.flight_key));
+            let late: bool = outcome_yes(res.status, reg.scheduled_time, res.actual_time, t.param);
+            let on_carousel: bool = (fin.carousel as u32) == t.param;
+            let gate_changed: bool = fin.gate != 0u32 && fin.gate != base.gate;
+            let yes: bool = t.kind == MARKET_DELAY ? late : (t.kind == MARKET_CAROUSEL ? on_carousel : gate_changed);
             markets.set(market_id, with_state(m, yes ? SETTLED_YES : SETTLED_NO));
         };
     }
 
-    // Permissionless: no result by the deadline. Every share then redeems for half a microcredit.
+    // Permissionless: no result (for carousel and gate markets: no final details) by the
+    // deadline. Every share then redeems for half a microcredit.
     fn void_market(public market_id: u64) -> Final {
         return final {
             let m: Market = markets.get(market_id);
             assert_eq(m.state, OPEN);
-            assert(!results.contains(m.flight_key));
+            let t: MarketType = market_types.get_or_use(market_id, MarketType { kind: MARKET_DELAY, param: m.threshold_minutes });
+            assert(t.kind == MARKET_DELAY ? !results.contains(m.flight_key) : !details.contains(m.flight_key));
             let reg: FlightRegistration = flights.get(m.flight_key);
             assert(std::ctx::block_height() >= reg.deadline_height);
             markets.set(market_id, with_state(m, VOID));
