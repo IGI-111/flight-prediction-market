@@ -19,7 +19,7 @@ use publisher::{
     chain::{Chain, struct_member},
     config::Config,
     db,
-    service::{App, now},
+    service::{App, RegisterError, now},
     signer::{Signer, verify_value},
 };
 
@@ -105,7 +105,7 @@ fn feed(sched: i64, actual: i64, remarks: &str) -> Vec<u8> {
 async fn start(db_url: &str, chain: Arc<MockChain>) -> Arc<App> {
     let pool = db::connect(db_url).await.unwrap();
     let signer = Signer::from_private_key(VERIFIER_PK).unwrap();
-    let (mut app, rx) = App::new(config(db_url), pool, chain, signer, reqwest::Client::new());
+    let (mut app, rx) = App::new(config(db_url), pool, chain, Some(signer), reqwest::Client::new());
     {
         let a = Arc::get_mut(&mut app).unwrap();
         a.confirm_timeout = Duration::from_millis(300);
@@ -224,4 +224,39 @@ async fn register_validation() {
     assert!(app.register(&canonical).await.is_err());
     assert!(app.register("MSY:A:XX1:2026-01-01").await.is_err());
     assert!(chain.calls("register_flight").is_empty());
+}
+
+#[tokio::test]
+async fn read_only_mirror_never_signs() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_url = format!("sqlite://{}", dir.path().join("t.db").display());
+    let chain = Arc::new(MockChain::default());
+    chain.height.store(1000, Ordering::SeqCst);
+    // No VERIFIER_PRIVATE_KEY (an empty one counts as none): a mirror.
+    let cfg = Wrap::parse_from(["test", "--verifier-private-key", "", "--database-url", &db_url]).cfg;
+    assert!(cfg.verifier_key().is_none() && cfg.fee_payer().is_none());
+    let pool = db::connect(&db_url).await.unwrap();
+    let (app, rx) = App::new(cfg, pool, chain.clone(), None, reqwest::Client::new());
+    app.recover().await.unwrap();
+    tokio::spawn(app.clone().run_queue(rx));
+    assert!(app.read_only());
+
+    let sched = (now() / 60) * 60 + 3 * 3600;
+    let canonical = format!("MSY:A:DL100:{}", Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d"));
+    app.ingest_body(&feed(sched, sched, "On Time"), now()).await.unwrap();
+    assert!(matches!(app.register(&canonical).await, Err(RegisterError::ReadOnly)));
+
+    // It reports the verifier the contract trusts.
+    chain.mappings.lock().unwrap().insert(("config".into(), "0u8".into()), "aleo1operator".into());
+    assert_eq!(app.verifier_address().await.as_deref(), Some("aleo1operator"));
+
+    // Even a flight its database thinks is registered is never resolved from here.
+    let key = db::flight_by_canonical(&app.pool, &canonical).await.unwrap().unwrap().flight_key;
+    db::set_registration(&app.pool, &key, 1100, 2000, "{}", "sign1").await.unwrap();
+    db::set_reg_status(&app.pool, &key, "confirmed", None, None).await.unwrap();
+    chain.height.store(1200, Ordering::SeqCst);
+    app.ingest_body(&feed(sched, sched + 2400, "Arrived"), now()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(db::result(&app.pool, &key).await.unwrap().is_none());
+    assert!(chain.calls.lock().unwrap().is_empty());
 }

@@ -50,6 +50,15 @@ node runway-server.mjs                                     # the page, then swit
 
 The maker needs an account with public credits. By default it keeps up to 8 markets open for Delta, United and American arrivals with 25 credits each (`MAKER_MAX_OPEN`, `MAKER_AIRLINES`, `MAKER_LIQUIDITY_CREDITS`), and takes the liquidity back once a market is settled.
 
+To see and trade the same markets from another machine, run the publisher without keys. It then starts as a read-only mirror: it reads the feed and the on-chain markets of `flight_markets.aleo` on testnet, and signs nothing. Then run the page:
+
+```sh
+(cd publisher && cargo run -- serve)   # no .env needed: read-only mirror
+node runway-server.mjs                 # open http://127.0.0.1:4173/?mode=chain and connect Shield
+```
+
+Registering and resolving flights stay with the one publisher that holds the verifier key, and so does opening new markets. Anyone can add liquidity to an existing market.
+
 For a local devnode there is a stand-in wallet that signs with a devnode key: start `scripts/dev-wallet.mjs` and open `/?mode=chain&wallet=dev`.
 
 Use Nix for the toolchain: `direnv allow` or `nix-shell`. That provides Rust, SQLite and Python, and fetches the prebuilt Leo 4.5 into `.tools/bin`.

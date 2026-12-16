@@ -50,7 +50,8 @@ pub struct App {
     pub cfg: Config,
     pub pool: SqlitePool,
     pub chain: Arc<dyn Chain>,
-    pub signer: Signer,
+    /// None on a read-only mirror: it shows the feed and the on-chain markets, and never signs.
+    pub signer: Option<Signer>,
     pub clock: BlockClock,
     pub http: reqwest::Client,
     pub feed_status: RwLock<Option<FeedStatus>>,
@@ -63,7 +64,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cfg: Config, pool: SqlitePool, chain: Arc<dyn Chain>, signer: Signer, http: reqwest::Client) -> (Arc<Self>, mpsc::UnboundedReceiver<Job>) {
+    pub fn new(cfg: Config, pool: SqlitePool, chain: Arc<dyn Chain>, signer: Option<Signer>, http: reqwest::Client) -> (Arc<Self>, mpsc::UnboundedReceiver<Job>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let clock = BlockClock::new(Duration::from_secs(600), 100, cfg.fallback_block_secs, cfg.block_secs);
         let app = Arc::new(Self {
@@ -81,6 +82,22 @@ impl App {
             unknown_remarks: Mutex::new(HashSet::new()),
         });
         (app, rx)
+    }
+
+    pub fn read_only(&self) -> bool {
+        self.signer.is_none()
+    }
+
+    /// The address this publisher signs as; on a read-only mirror, the verifier the contract trusts.
+    pub async fn verifier_address(&self) -> Option<String> {
+        match &self.signer {
+            Some(s) => Some(s.address()),
+            None => self.chain.mapping("config", "0u8").await.ok().flatten(),
+        }
+    }
+
+    fn signer(&self) -> Result<&Signer> {
+        self.signer.as_ref().ok_or_else(|| anyhow!("read-only mirror: no verifier key"))
     }
 
     fn enqueue(&self, job: Job) {
@@ -141,6 +158,9 @@ impl App {
     }
 
     async fn resolve_from_feed(self: &Arc<Self>, raw: &[u8], flights: &[FeedFlight], fetched_at: i64) -> Result<()> {
+        if self.read_only() {
+            return Ok(());
+        }
         for row in db::awaiting_result(&self.pool).await? {
             if db::result(&self.pool, &row.flight_key).await?.is_some() {
                 continue;
@@ -163,7 +183,7 @@ impl App {
         db::insert_snapshot(&self.pool, &ev_sha, raw, fetched_at).await?;
         let result = FlightResult { flight_key: row.flight_key.clone(), status: decided.status, actual_time: decided.actual_time, evidence_hash: ev_field.clone() };
         let value = result.to_plaintext();
-        let signature = self.signer.sign_value(&value)?;
+        let signature = self.signer()?.sign_value(&value)?;
         let stored = ResultRow {
             flight_key: row.flight_key.clone(),
             status: decided.status as i64,
@@ -190,6 +210,9 @@ impl App {
     /// Registers a flight on-chain (idempotent). Returns the flight row immediately; the tx
     /// is submitted in the background and `reg_status` moves pending -> submitted -> confirmed.
     pub async fn register(self: &Arc<Self>, canonical_id: &str) -> Result<FlightRow, RegisterError> {
+        let Some(signer) = self.signer.as_ref() else {
+            return Err(RegisterError::ReadOnly);
+        };
         let row = db::flight_by_canonical(&self.pool, canonical_id).await?.ok_or(RegisterError::NotFound)?;
         if row.reg_value.is_some() {
             if row.reg_status.as_deref() == Some("failed") {
@@ -214,7 +237,7 @@ impl App {
         let deadline_height = height_for(height, t, row.scheduled_time + self.cfg.deadline_hours * 3600, avg).max(close_height + 1);
         let reg = FlightRegistration { flight_key: row.flight_key.clone(), kind: row.kind as u8, scheduled_time: row.scheduled_time as u64, close_height, deadline_height };
         let value = reg.to_plaintext();
-        let sig = self.signer.sign_value(&value)?;
+        let sig = signer.sign_value(&value)?;
         if db::set_registration(&self.pool, &row.flight_key, close_height, deadline_height, &value, &sig).await? {
             tracing::info!(flight = %canonical_id, close_height, deadline_height, avg_block_secs = avg, "signed registration");
             self.enqueue_register(&row.flight_key);
@@ -289,7 +312,7 @@ impl App {
             return Ok(());
         }
         let (value, sig) = (row.reg_value.clone().context("no signed registration")?, row.reg_signature.clone().context("no signature")?);
-        let inputs = [value, sig, self.signer.address()];
+        let inputs = [value, sig, self.signer()?.address()];
         let attempt = self.chain.execute("register_flight", &inputs).await;
         match &attempt {
             Ok(tx) => db::set_reg_status(&self.pool, key, "submitted", Some(tx), None).await?,
@@ -327,7 +350,7 @@ impl App {
                     return Ok(());
                 }
                 // Always the same signed payload: never re-sign.
-                let inputs = [res.value.clone(), res.signature.clone(), self.signer.address()];
+                let inputs = [res.value.clone(), res.signature.clone(), self.signer()?.address()];
                 match self.chain.execute("resolve_flight", &inputs).await {
                     Ok(tx) => db::set_result_status(&self.pool, key, "submitted", Some(&tx), None).await?,
                     Err(e) => tracing::warn!(flight = %row.canonical_id, error = %format!("{e:#}"), "resolve_flight submit failed"),
@@ -410,6 +433,8 @@ impl App {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RegisterError {
+    #[error("this publisher is a read-only mirror; flights are registered by the operator's publisher")]
+    ReadOnly,
     #[error("flight not found in the feed")]
     NotFound,
     #[error("{0}")]

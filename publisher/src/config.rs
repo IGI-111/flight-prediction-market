@@ -42,9 +42,10 @@ pub struct Config {
     #[arg(long, env = "FEED_POLL_SECS", default_value_t = 120)]
     pub feed_poll_secs: u64,
 
-    /// Signs registrations and results. Never logged.
+    /// Signs registrations and results. Never logged. Leave it unset to run a read-only mirror:
+    /// the board and market mirror work, nothing is signed or submitted.
     #[arg(long, env = "VERIFIER_PRIVATE_KEY", hide_env_values = true)]
-    pub verifier_private_key: Secret,
+    pub verifier_private_key: Option<Secret>,
     /// Pays tx fees; defaults to the verifier key.
     #[arg(long, env = "FEE_PAYER_PRIVATE_KEY", hide_env_values = true)]
     pub fee_payer_private_key: Option<Secret>,
@@ -96,8 +97,14 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn fee_payer(&self) -> Secret {
-        self.fee_payer_private_key.clone().unwrap_or_else(|| self.verifier_private_key.clone())
+    /// The verifier key; None (also when set but empty) means a read-only mirror.
+    pub fn verifier_key(&self) -> Option<&Secret> {
+        self.verifier_private_key.as_ref().filter(|s| !s.expose().is_empty())
+    }
+
+    /// The fee-payer key, defaulting to the verifier key; None on a read-only mirror.
+    pub fn fee_payer(&self) -> Option<Secret> {
+        self.fee_payer_private_key.clone().filter(|s| !s.expose().is_empty()).or_else(|| self.verifier_key().cloned())
     }
 }
 

@@ -344,7 +344,8 @@ function marketCell(flight) {
   if (!row) {
     const final = ["arrived", "departed", "cancelled", "diverted"].includes(flight.status);
     const lead = (flight.scheduled_time - Date.now() / 1000) / 60;
-    return final || lead < (view.config.min_lead_min ?? 45) ? '<span class="closed-label">No market</span>' :
+    // A read-only mirror can't register flights, so it can't open markets either.
+    return final || view.config.read_only || lead < (view.config.min_lead_min ?? 45) ? '<span class="closed-label">No market</span>' :
       `<button class="close-position" type="button" data-chain-open="${key}">Open market</button>`;
   }
   if (row.state !== OPEN) return `<span class="closed-label">${stateLabels[row.state]}</span>`;

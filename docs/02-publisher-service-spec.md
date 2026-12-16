@@ -29,7 +29,7 @@ The service does **not** settle or claim markets. Those are permissionless contr
 | `AEROAPI_BASE` | `https://aeroapi.flightaware.com/aeroapi` | |
 | `AEROAPI_MAX_CALLS_PER_DAY` | `150` | hard stop; ~$0.75/day at $0.005 |
 | `AEROAPI_RATE_PER_MIN` | `8` | Personal tier limit is 10 result sets/min; keep headroom |
-| `VERIFIER_PRIVATE_KEY` | `APrivateKey1...` | signs registrations and results. **Never log it, never send it to the frontend.** |
+| `VERIFIER_PRIVATE_KEY` | `APrivateKey1...` | signs registrations and results. **Never log it, never send it to the frontend.** Unset: read-only mirror that signs and submits nothing. |
 | `FEE_PAYER_PRIVATE_KEY` | `APrivateKey1...` | pays testnet tx fees; may equal the verifier key for the hackathon, but separate is preferred |
 | `ALEO_NETWORK` | `testnet` | |
 | `ALEO_API` | Provable testnet API URL | for broadcasting and reading mappings |

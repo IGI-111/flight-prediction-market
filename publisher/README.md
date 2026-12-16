@@ -21,6 +21,8 @@ Formats (`flight_key`, `evidence_hash`, struct layout, outcome rule) are defined
 
 See `.env.example`. Every flag can also be passed on the command line (`cargo run -- serve --help`).
 
+Without `VERIFIER_PRIVATE_KEY` the service runs as a **read-only mirror**: it polls the feed and mirrors the on-chain markets, so a second machine can show and trade the same markets. It never signs or submits anything, and `POST /flights/register` answers 403. Only one publisher, the one holding the verifier key, registers and resolves flights.
+
 ## Commands
 
 ```sh
@@ -40,7 +42,7 @@ cargo run -- sign '{ a: 1u8 }'           # debug: sign an Aleo value with the ve
 | `POST /flights/register` (also `/api/flights/register`) | `{canonical_id}` → 202 while registering, 200 once confirmed. Rate-limited per IP |
 | `GET /api/markets`, `GET /api/markets/:id` | market mirror (`:id` reads through to the chain) |
 | `GET /api/account/:address` | play balance and positions (position keys are derived like the contract's `BHP256::hash_to_field`) |
-| `GET /api/config` | program id, network, verifier address, trust statement |
+| `GET /api/config` | program id, network, verifier address, `read_only`, trust statement |
 | `GET /api/arrivals` | adsb.lol aircraft around MSY, cached 3 min |
 | `GET /health` | chain height, last feed poll |
 

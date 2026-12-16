@@ -32,11 +32,12 @@ pub struct AleoChain {
     program_id: String,
     devnet: bool,
     leo_bin: PathBuf,
-    fee_payer_key: Secret,
+    /// None on a read-only mirror, which never submits.
+    fee_payer_key: Option<Secret>,
 }
 
 impl AleoChain {
-    pub fn new(http: reqwest::Client, endpoint: &str, network: &str, program_id: &str, devnet: bool, leo_bin: PathBuf, fee_payer_key: Secret) -> Self {
+    pub fn new(http: reqwest::Client, endpoint: &str, network: &str, program_id: &str, devnet: bool, leo_bin: PathBuf, fee_payer_key: Option<Secret>) -> Self {
         Self { http, endpoint: endpoint.trim_end_matches('/').to_string(), network: network.to_string(), program_id: program_id.to_string(), devnet, leo_bin, fee_payer_key }
     }
 
@@ -77,6 +78,9 @@ impl Chain for AleoChain {
     }
 
     async fn execute(&self, function: &str, inputs: &[String]) -> Result<String> {
+        let Some(fee_payer_key) = &self.fee_payer_key else {
+            bail!("read-only mirror: no key to submit {function}");
+        };
         let dir = tempfile_dir()?;
         let out = dir.join("execute.json");
         let mut cmd = Command::new(&self.leo_bin);
@@ -86,7 +90,7 @@ impl Chain for AleoChain {
             .args(["--broadcast", "-y", "--network", &self.network, "--endpoint", &self.endpoint])
             .arg(format!("--json-output={}", out.display()))
             // The key goes through the environment, never argv (visible in `ps`).
-            .env("PRIVATE_KEY", self.fee_payer_key.expose())
+            .env("PRIVATE_KEY", fee_payer_key.expose())
             .current_dir(&dir)
             .stdin(Stdio::null())
             .kill_on_drop(true);

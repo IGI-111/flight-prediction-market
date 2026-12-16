@@ -72,7 +72,7 @@ fn http_client() -> Result<reqwest::Client> {
 
 async fn serve(cfg: Config) -> Result<()> {
     let http = http_client()?;
-    let signer = Signer::from_private_key(cfg.verifier_private_key.expose())?;
+    let signer = cfg.verifier_key().map(|k| Signer::from_private_key(k.expose())).transpose()?;
     let pool = db::connect(&cfg.database_url).await?;
     let chain: Arc<dyn Chain> = Arc::new(AleoChain::new(
         http.clone(),
@@ -85,7 +85,10 @@ async fn serve(cfg: Config) -> Result<()> {
     ));
     let bind = cfg.bind;
     let poll = Duration::from_secs(cfg.feed_poll_secs.max(30));
-    tracing::info!(verifier = %signer.address(), program = %cfg.program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting publisher");
+    match &signer {
+        Some(signer) => tracing::info!(verifier = %signer.address(), program = %cfg.program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting publisher"),
+        None => tracing::info!(program = %cfg.program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting read-only mirror (no VERIFIER_PRIVATE_KEY): nothing is signed or submitted"),
+    }
     let (app, rx) = App::new(cfg, pool, chain, signer, http);
 
     app.recover().await?;

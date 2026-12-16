@@ -170,7 +170,8 @@ async fn config(State(s): St) -> Json<serde_json::Value> {
         "network": c.aleo_network,
         "endpoint": c.aleo_endpoint,
         "devnet": c.aleo_devnet,
-        "verifier": s.app.signer.address(),
+        "verifier": s.app.verifier_address().await,
+        "read_only": s.app.read_only(),
         "explorer_tx_url": c.explorer_tx_url,
         "thresholds": [15, 30, 45, 60, 120, 180],
         "close_buffer_min": c.close_buffer_min,
@@ -212,7 +213,7 @@ async fn evidence(State(s): St, Path(key): Path<String>) -> Result<Response, Api
         "evidence_hash": r.evidence_hash,
         "signed_value": r.value,
         "signature": r.signature,
-        "verifier": s.app.signer.address(),
+        "verifier": s.app.verifier_address().await,
         "raw": parsed,
         "note": "evidence_hash = first 31 bytes (big-endian) of SHA-256 over the exact feed response bytes",
     }))
@@ -233,6 +234,7 @@ async fn register(State(s): St, ConnectInfo(peer): ConnectInfo<SocketAddr>, Json
             let code = if f.reg_status.as_deref() == Some("confirmed") { StatusCode::OK } else { StatusCode::ACCEPTED };
             Ok((code, Json(view(&s.app, f).await?)))
         }
+        Err(e @ RegisterError::ReadOnly) => Err(ApiError(StatusCode::FORBIDDEN, e.to_string())),
         Err(RegisterError::NotFound) => Err(ApiError(StatusCode::NOT_FOUND, "flight not found in the feed".into())),
         Err(RegisterError::Invalid(m)) => Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, m)),
         Err(RegisterError::Chain(m)) => Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, m)),
