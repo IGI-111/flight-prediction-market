@@ -1,4 +1,4 @@
-// On-chain mode for Runway: the flight board, trade ticket and positions of
+// Runway's markets: the flight board, trade ticket and positions of
 // flight_markets.aleo. Flight data and the market mirror come from the publisher; pool
 // state before a trade is read from the chain; the wallet (chain.js) signs.
 //
@@ -31,7 +31,7 @@ const newField = () => randomField(crypto.getRandomValues(new Uint8Array(30)));
 
 const view = {
   base: null, nodeBase: null, config: null, status: "connecting",
-  kind: "A", flights: [], selected: null, market: null,
+  kind: "A", flights: [], allFlights: [], selected: null, market: null,
   tab: "buy", side: SIDE_YES, shares: [], positions: [], busy: "", note: "",
 };
 
@@ -45,21 +45,20 @@ async function getJson(url, options) {
 }
 const api = (path, options) => getJson(view.base + path, options);
 
-// The publisher is reached through the Runway server (/chain/…) or, when the publisher
-// serves this page itself, directly.
+// The publisher serves this page, so its API is on the same origin. Chain reads go to the
+// Aleo node it uses.
 async function findPublisher() {
-  for (const base of ["/chain", ""]) {
-    try {
-      const config = await getJson(base + "/api/config");
-      if (!config?.program_id) continue;
-      view.base = base;
-      view.config = config;
-      view.nodeBase = base ? base + "/node" : config.endpoint.replace(/\/$/, "");
-      wallet()?.setConfig(config);
-      return true;
-    } catch {}
+  try {
+    const config = await getJson("/api/config");
+    if (!config?.program_id) return false;
+    view.base = "";
+    view.config = config;
+    view.nodeBase = config.endpoint.replace(/\/$/, "");
+    wallet()?.setConfig(config);
+    return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 // A mapping value as plaintext, or null when the key is absent.
@@ -71,11 +70,26 @@ const marketOf = (flight) => flight?.markets.find((market) => market.threshold_m
 const selectedFlight = () => view.flights.find((flight) => flight.flight_key === view.selected) ?? null;
 const mirrored = (row) => ({yes_pool: BigInt(row.yes_pool), no_pool: BigInt(row.no_pool), state: row.state});
 
+// Tells the radar (runway.js) which flights can be bet on right now, arrivals and departures.
+function publishBettable(boards) {
+  const flights = [];
+  for (const [kind, rows] of Object.entries(boards)) for (const flight of rows) {
+    const row = marketOf(flight);
+    if (!row || row.state !== OPEN || flight.result) continue;
+    const market = mirrored(row);
+    if (market.yes_pool === 0n || market.no_pool === 0n) continue;
+    flights.push({kind, flight_key: flight.flight_key, airline: flight.airline, number: flight.flight_number, late: sidePrice(market, SIDE_YES)});
+  }
+  window.dispatchEvent(new CustomEvent("runway-bettable", {detail: flights}));
+}
+
 async function loadFlights() {
-  if (document.body.dataset.mode !== "chain") return;
   try {
     if (!view.config && !(await findPublisher())) throw new Error("publisher offline");
-    view.flights = await api(`/api/flights?kind=${view.kind}`);
+    const [arrivals, departures] = await Promise.all([api("/api/flights?kind=A"), api("/api/flights?kind=D")]);
+    view.flights = view.kind === "D" ? departures : arrivals;
+    view.allFlights = [...arrivals, ...departures];
+    publishBettable({A: arrivals, D: departures});
     view.status = "ready";
     if (!selectedFlight()) view.selected = (view.flights.find(marketOf) ?? view.flights[0])?.flight_key ?? null;
     await loadMarket();
@@ -145,7 +159,7 @@ async function marketState(id) {
 }
 
 function flightLabel(marketId) {
-  const flight = view.flights.find((item) => item.markets.some((market) => market.market_id === marketId));
+  const flight = view.allFlights.find((item) => item.markets.some((market) => market.market_id === marketId));
   return flight ? `${flight.airline} ${flight.flight_number}` : `Market ${marketId}`;
 }
 
@@ -423,14 +437,13 @@ function positionRow(title, detail, cells, action) {
 const actionButton = (label, attribute, index) => `<button class="close-position" type="button" ${attribute}="${index}" ${view.busy ? "disabled" : ""}>${label}</button>`;
 
 function renderPositions() {
-  const connected = Boolean(wallet()?.address);
   const pending = readPending();
   const rows = [];
   pending.forEach((item, index) => rows.push(positionRow(flightLabel(item.market_id),
     `${item.kind === "shares" ? "Bought" : "Sold"} ${item.side === SIDE_YES ? "Late" : "Not late"} · waiting for its claim`,
     [["Step", "2 of 2"], ["Started", new Date(item.created).toLocaleTimeString()]], actionButton("Claim", "data-chain-claim", index))));
   view.shares.forEach((share, index) => {
-    const row = view.flights.flatMap((flight) => flight.markets).find((market) => market.market_id === share.market_id);
+    const row = view.allFlights.flatMap((flight) => flight.markets).find((market) => market.market_id === share.market_id);
     const state = row?.state ?? OPEN;
     const value = state === OPEN ? (row ? quoteSell(mirrored(row), share.side, share.amount) : null) : redeemValue(state, share.side, share.amount);
     const action = state === OPEN ? actionButton("Sell", "data-chain-sell", index) :
@@ -444,9 +457,10 @@ function renderPositions() {
     rows.push(positionRow(flightLabel(position.market_id), `Liquidity${owed && position.lp > 0n ? " · has shares to collect after removal" : ""}`,
       [["In pool", fromMicro(position.lp)], ["Owed Late", fromMicro(position.owed_yes)], ["Owed Not late", fromMicro(position.owed_no)]], action));
   });
+  // Only shown when there is something to show: positions, or why they could not be read.
+  $("#chain-positions").hidden = !rows.length && !view.note;
   $("#chain-position-count").textContent = rows.length;
-  $("#chain-position-list").innerHTML = rows.join("") ||
-    `<p class="portfolio-empty">${connected ? "Your shares, pending claims and liquidity will appear here." : "Connect a wallet to see your positions."}</p>`;
+  $("#chain-position-list").innerHTML = rows.join("");
   $("#chain-position-note").textContent = view.note;
   $("#chain-position-note").hidden = !view.note;
 }
@@ -458,7 +472,6 @@ function renderWallet() {
 }
 
 function render() {
-  if (document.body.dataset.mode !== "chain") return;
   renderWallet();
   renderBoard();
   renderTicket();
@@ -467,17 +480,6 @@ function render() {
 
 // ---------------------------------------------------------------- events
 
-function setMode(mode) {
-  document.body.dataset.mode = mode;
-  try { localStorage.setItem("runway-mode", mode); } catch {}
-  for (const button of document.querySelectorAll("[data-mode-switch]")) button.setAttribute("aria-pressed", String(button.dataset.modeSwitch === mode));
-  if (mode !== "chain") return;
-  // These are real flights, so show real aircraft rather than the paper demo routes.
-  document.querySelector('[data-layer="live"][aria-pressed="false"]')?.click();
-  loadFlights().then(loadHoldings).then(render);
-}
-
-for (const button of document.querySelectorAll("[data-mode-switch]")) button.addEventListener("click", () => setMode(button.dataset.modeSwitch));
 for (const button of document.querySelectorAll("[data-chain-kind]")) button.addEventListener("click", () => {
   view.kind = button.dataset.chainKind;
   view.selected = null;
@@ -518,9 +520,22 @@ $("#chain-wallet").addEventListener("click", () => {
   else act(async () => {});
 });
 window.addEventListener("runway-wallet", () => loadHoldings().then(render));
+// A plane picked on the radar: open its market in the ticket.
+window.addEventListener("runway-select-flight", async ({detail}) => {
+  if (detail.kind !== view.kind) {
+    view.kind = detail.kind;
+    view.selected = detail.flight_key;
+    await loadFlights();
+  }
+  view.selected = detail.flight_key;
+  view.tab = "buy";
+  render();
+  document.querySelector(`#chain-board [data-chain-flight="${CSS.escape(detail.flight_key)}"]`)?.closest("tr")?.scrollIntoView({block: "nearest"});
+  loadMarket().then(render);
+});
 
-// ?mode=chain (or ?mode=paper) opens the page in that mode; otherwise the last choice wins.
-let startMode = new URLSearchParams(location.search).get("mode");
-try { startMode ??= localStorage.getItem("runway-mode"); } catch {}
-setMode(startMode === "chain" ? "chain" : "paper");
+loadFlights().then(loadHoldings).then(render);
 setInterval(loadFlights, 15000);
+// Records can reach the wallet a little after a transaction; look again now and then, so a
+// new position shows up without a refresh.
+setInterval(() => { if (wallet()?.address && !view.busy) loadHoldings().then(renderPositions); }, 30000);

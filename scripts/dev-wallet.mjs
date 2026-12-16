@@ -1,5 +1,5 @@
 // A stand-in wallet for local development: it signs whatever the Runway page asks for
-// with one devnode key, through `leo execute`. Open the page with ?mode=chain&wallet=dev.
+// with one devnode key, through `leo execute`. Open the page with ?wallet=dev.
 //
 //   DEV_WALLET_PRIVATE_KEY=APrivateKey1... DEV_WALLET_ADDRESS=aleo1... node scripts/dev-wallet.mjs
 //

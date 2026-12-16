@@ -74,7 +74,7 @@ sell:  gross = floor((r_in + s + r_other - ceil(sqrt((r_in + s + r_other)^2 - 4 
 | Full flow on a devnode with the publisher | `scripts/e2e-devnode.sh` | ends with the program's balance back at 0 |
 | Market maker | `maker/market-maker.mjs` | registers upcoming flights, opens the 30-minute market, seeds it, exits after settlement |
 | UI | `runway-chain.js`, `chain.js` | the **On-chain** mode of the Runway page |
-| Dev wallet | `scripts/dev-wallet.mjs` | signs for the page on a local devnode: `?mode=chain&wallet=dev` |
+| Dev wallet | `scripts/dev-wallet.mjs` | signs for the page on a local devnode: `?wallet=dev` |
 
 ## 7. Known limits
 
