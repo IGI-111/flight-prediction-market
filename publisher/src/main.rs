@@ -111,6 +111,9 @@ async fn serve(cfg: Config) -> Result<()> {
             if let Err(e) = markets.refresh_markets().await {
                 tracing::debug!(error = %e, "market refresh failed");
             }
+            if let Err(e) = markets.settle_pending().await {
+                tracing::warn!(error = %format!("{e:#}"), "settle retry failed");
+            }
             tokio::time::sleep(Duration::from_secs(15)).await;
         }
     });

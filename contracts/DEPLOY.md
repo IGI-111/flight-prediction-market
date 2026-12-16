@@ -39,7 +39,12 @@ Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo
 |---|---|---|---|
 | testnet | `flight_markets.aleo` | `aleo1tsj6ljshv8dg86zypvncjxxyxy48zf2jy9hf657huxxt6pt0jgrsf23da7` | `at1ytsmgjnwzvwz698t7cj89uzmmd5uxf53sumnru8gv726q5dlmsqsaa60nj` (2026-12-16) |
 
-Edition 1 (upgrade `at1q4puzrugfzcw58exylu3heah85l3z39rgklpuky2z20gqky56cqs8cm32c`, 2026-12-16) added `set_admin` and `set_owner`. Admin and upgrade owner on testnet are now `aleo1enur6fej5tdz50gcl53nlrwvn9spa4n05gswzwqf94rk7w2xvsxq5aljsa`.
+Upgrades on testnet, both 2026-12-16:
+
+- Edition 1 (`at1q4puzrugfzcw58exylu3heah85l3z39rgklpuky2z20gqky56cqs8cm32c`) added `set_admin` and `set_owner`.
+- Edition 2 (`at10tvh0wwje9vw8m95wev5qv4c3r85dxxunr6lnm9nxv2vdfxq85zq95xvyv`) fixed `settle_market` for flights that land early. The outcome rule computed `actual - scheduled` inside a ternary, and on-chain both branches run, so the subtraction underflowed.
+
+Admin (`config[1]`), upgrade owner (`config[3]`) and verifier (`config[0]`, since `set_verifier` tx `at1l82suplanpuuwnjxghmeafd83epdnv92z9jclfz0rqk23948hcgswheq8n`) are all `aleo1enur6fej5tdz50gcl53nlrwvn9spa4n05gswzwqf94rk7w2xvsxq5aljsa`. The verifier in the table above is the one set at deployment.
 
 Leo prints every variable it loads from a `.env` in the directory tree, values included. Keep keys out of `.env` files above the directory you run `leo` in, or don't keep its output.
 

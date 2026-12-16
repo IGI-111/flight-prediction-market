@@ -7,10 +7,13 @@
 //!   settle_market   -> `markets[id].state != OPEN`
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
+
+/// How long to wait before settling the same market again after a try.
+pub const SETTLE_RETRY: Duration = Duration::from_secs(600);
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::Serialize;
@@ -61,6 +64,7 @@ pub struct App {
     jobs: mpsc::UnboundedSender<Job>,
     queued: Mutex<HashSet<Job>>,
     unknown_remarks: Mutex<HashSet<String>>,
+    settle_tried: Mutex<HashMap<i64, Instant>>,
 }
 
 impl App {
@@ -80,6 +84,7 @@ impl App {
             jobs: tx,
             queued: Mutex::new(HashSet::new()),
             unknown_remarks: Mutex::new(HashSet::new()),
+            settle_tried: Mutex::new(HashMap::new()),
         });
         (app, rx)
     }
@@ -416,6 +421,31 @@ impl App {
         };
         db::upsert_market(&self.pool, &m).await?;
         db::market(&self.pool, id).await
+    }
+
+    /// Settles open markets whose flight this publisher has resolved: settling right after the
+    /// result can be missed (a restart in between) or rejected. One try per market per SETTLE_RETRY.
+    pub async fn settle_pending(self: &Arc<Self>) -> Result<()> {
+        if self.read_only() || !self.cfg.auto_settle {
+            return Ok(());
+        }
+        for m in db::markets(&self.pool).await?.into_iter().filter(|m| m.state == 0) {
+            if !db::result(&self.pool, &m.flight_key).await?.is_some_and(|r| r.tx_status == "confirmed") {
+                continue;
+            }
+            let due = {
+                let mut tried = self.settle_tried.lock().unwrap();
+                let due = tried.get(&m.market_id).is_none_or(|at| at.elapsed() >= SETTLE_RETRY);
+                if due {
+                    tried.insert(m.market_id, Instant::now());
+                }
+                due
+            };
+            if due {
+                self.enqueue_settle(m.market_id);
+            }
+        }
+        Ok(())
     }
 
     /// Picks up new markets and refreshes open ones.
