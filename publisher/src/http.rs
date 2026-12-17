@@ -207,7 +207,7 @@ async fn flights(State(s): St, Query(q): Query<BoardQuery>) -> ApiResult<Vec<Fli
         Some(_) => return Err(ApiError(StatusCode::BAD_REQUEST, "kind must be A or D".into())),
     };
     let mut out = Vec::new();
-    for f in db::board(&s.app.pool, kind, now() - 15 * 60).await? {
+    for f in db::board(&s.app.pool, kind, now() - 15 * 60, now() - 3 * 3600).await? {
         out.push(view(&s.app, f).await?);
     }
     Ok(Json(out))

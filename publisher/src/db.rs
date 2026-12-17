@@ -124,15 +124,23 @@ pub async fn flight_by_canonical(pool: &SqlitePool, canonical_id: &str) -> Resul
 }
 
 /// Flights for the board: seen recently, or registered and not yet finished.
-pub async fn board(pool: &SqlitePool, kind: Option<u8>, seen_since: i64) -> Result<Vec<FlightRow>> {
+/// The board: flights the feed lists now (seen since `seen_since`), and registered flights
+/// still waiting for a result that the feed listed since `registered_since`. A flight the
+/// feed dropped long ago (it can stop listing a late flight before it lands) stays off the
+/// board, though its markets are still resolved or voided at the deadline.
+pub async fn board(pool: &SqlitePool, kind: Option<u8>, seen_since: i64, registered_since: i64) -> Result<Vec<FlightRow>> {
     Ok(sqlx::query_as(
         "SELECT * FROM flights
          WHERE (?1 IS NULL OR kind = ?1)
-           AND (last_seen_at >= ?2 OR (reg_status IS NOT NULL AND COALESCE(resolve_state, '') NOT IN ('done', 'gave_up')))
+           AND (last_seen_at >= ?2
+                OR (reg_status IN ('pending', 'submitted', 'confirmed')
+                    AND COALESCE(resolve_state, '') NOT IN ('done', 'gave_up')
+                    AND last_seen_at >= ?3))
          ORDER BY scheduled_time",
     )
     .bind(kind.map(i64::from))
     .bind(seen_since)
+    .bind(registered_since)
     .fetch_all(pool)
     .await?)
 }
