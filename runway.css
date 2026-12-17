@@ -145,6 +145,17 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .select-wrap { margin-top: 7px; }
 .select-wrap select { font-size: 13px; padding-block: 10px; }
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 12px 0 14px; }
+.market-cards { display: grid; gap: 8px; margin-bottom: 12px; }
+.market-cards:empty { display: none; }
+.market-card { padding: 10px 10px 0; border: 1px solid var(--line); border-radius: 9px; }
+.market-card.selected { border-color: #9bb987; box-shadow: inset 0 0 0 1px #9bb987; }
+.market-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
+.market-card-head small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.market-card .sides { margin: 8px 0 10px; }
+.market-card:not(.selected) .side { opacity: .78; }
+.market-cards.picking .market-card { cursor: pointer; }
+.market-cards.picking .market-card:not(.selected):hover { border-color: #9bb987; }
+.market-stack { display: grid; gap: 8px; }
 .side { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 11px 10px; border: 1px solid var(--line); border-radius: 7px; background: #f8faf7; font-size: 13px; font-weight: 720; }
 .side strong { font: 700 14px var(--mono); }
 .side.over { color: #2d6239; background: #edf5e9; }

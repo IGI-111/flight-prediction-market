@@ -108,7 +108,7 @@ async function loadFlights() {
     view.allFlights = [...arrivals, ...departures];
     publishBettable({A: arrivals, D: departures});
     view.status = "ready";
-    if (!selectedRow()) view.selected = boardRows()[0]?.row.market_id ?? null;
+    if (!selectedRow()) view.selected = boardRows()[0]?.rows[0].market_id ?? null;
     await loadMarket();
   } catch {
     view.status = "offline";
@@ -361,11 +361,13 @@ function delayText(flight) {
   return flight.status === "arrived" || flight.status === "departed" ? `${statusLabels[flight.status]} · ${base}` : base;
 }
 
-// Every listed market with its flight, soonest flight first, delay before carousel before gate.
+// A flight's markets in board order: delay before carousel before gate.
+const marketsOf = (flight) => [...listed(flight)].sort((a, b) => a.kind - b.kind || a.param - b.param);
+// One board row per flight with markets, soonest first.
 function boardRows() {
   return view.flights.filter((flight) => !view.airline || flight.airline === view.airline)
-    .flatMap((flight) => listed(flight).map((row) => ({flight, row})))
-    .sort((a, b) => a.flight.scheduled_time - b.flight.scheduled_time || a.row.kind - b.row.kind || a.row.param - b.row.param);
+    .map((flight) => ({flight, rows: marketsOf(flight)}))
+    .sort((a, b) => a.flight.scheduled_time - b.flight.scheduled_time);
 }
 
 function marketCell(flight, row) {
@@ -388,14 +390,14 @@ function renderBoard() {
     ready: view.config ? `Aleo ${view.config.network} · ${view.config.market_program_id} · paid in ${symbol()} · delay, baggage carousel and gate-change markets` : "",
   }[view.status];
   $("#chain-feed-status").textContent = status;
-  const markup = boardRows().map(({flight, row}) => {
-    const id = row.market_id, selected = id === view.selected;
+  const markup = boardRows().map(({flight, rows}) => {
+    const selected = rows.some((row) => row.market_id === view.selected);
     const when = flight.actual_time ?? flight.scheduled_time;
-    return `<tr data-chain-row="${id}" class="${selected ? "selected" : ""}">
-      <td><button class="flight-name" type="button" data-chain-flight="${id}" aria-pressed="${selected}">${airlineMark(flight.airline)}<span><b>${esc(flight.airline)} ${esc(flight.flight_number)}</b><small>${esc(airlineNames[flight.airline] ?? flight.airline)}</small></span></button></td>
+    return `<tr data-chain-row="${esc(flight.flight_key)}" class="${selected ? "selected" : ""}">
+      <td><button class="flight-name" type="button" aria-pressed="${selected}">${airlineMark(flight.airline)}<span><b>${esc(flight.airline)} ${esc(flight.flight_number)}</b><small>${esc(airlineNames[flight.airline] ?? flight.airline)}</small></span></button></td>
       <td><span class="route-text">${esc(flight.route)}</span></td>
       <td><span class="delay-pip ${flight.delay_minutes !== null && flight.delay_minutes <= 5 ? "good" : ""}">${esc(delayText(flight))}</span><small class="estimate-time">${localTime.format(when * 1000)}</small></td>
-      <td>${marketCell(flight, row)}</td></tr>`;
+      <td><div class="market-stack">${rows.map((row) => `<div>${marketCell(flight, row)}</div>`).join("")}</div></td></tr>`;
   }).join("") || `<tr><td colspan="4" class="no-flights">${view.status !== "ready" ? esc(status) : view.airline ?
     `No ${esc(airlineNames[view.airline] ?? view.airline)} markets for this flight direction.` : "No on-chain markets for this flight direction."}</td></tr>`;
   if (markup !== boardMarkup) {
@@ -406,11 +408,12 @@ function renderBoard() {
   renderAirlines();
 }
 
-// One chip per airline with markets on the board (and the chosen one, even with none now).
+// One chip per airline with flights on the board, with their count (and the chosen airline,
+// even with none now).
 let airlineMarkup;
 function renderAirlines() {
   const counts = new Map();
-  for (const flight of view.flights) counts.set(flight.airline, (counts.get(flight.airline) ?? 0) + listed(flight).length);
+  for (const flight of view.flights) counts.set(flight.airline, (counts.get(flight.airline) ?? 0) + 1);
   if (view.airline && !counts.has(view.airline)) counts.set(view.airline, 0);
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   const airlines = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -423,6 +426,31 @@ function renderAirlines() {
   }
 }
 
+// One card per market of the selected flight: its question and the price of each side. The
+// selected card's prices come fresh from the chain, the others from the publisher's mirror.
+let cardsMarkup;
+function renderCards(flight, liquidity) {
+  const markup = marketsOf(flight).map((row) => {
+    const selected = row.market_id === view.selected;
+    const market = selected && view.market?.id === row.market_id ? view.market : mirrored(row);
+    const side = names(row);
+    const question = marketQuestion(row) + (marketKind(row).kind === MARKET_GATE && flight.baseline_gate ? ` (listed at gate ${flight.baseline_gate}, now ${flight.gate || "none"})` : "");
+    const empty = market.yes_pool === 0n || market.no_pool === 0n;
+    const note = market.state !== OPEN ? stateLabel(row, market.state) : flight.result ? "Settling…" : empty ? "Needs liquidity" : "";
+    const button = (value, label, kind) => `<button class="side ${kind}" type="button" data-card-side="${value}" aria-pressed="${selected && !liquidity && view.side === value}">` +
+      `<span>${esc(label)}</span><strong>${note ? "—" : percent(sidePrice(market, value))}</strong></button>`;
+    return `<div class="market-card${selected ? " selected" : ""}" data-card-market="${row.market_id}" ${selected ? 'aria-current="true"' : ""}>` +
+      `<div class="market-card-head"><b>${esc(question)}</b>${note ? `<small>${esc(note)}</small>` : ""}</div>` +
+      `<div class="sides">${button(SIDE_YES, side.yes, "over")}${button(SIDE_NO, side.no, "under")}</div></div>`;
+  }).join("");
+  const cards = $("#chain-cards");
+  if (markup !== cardsMarkup) {
+    cards.innerHTML = markup;
+    cardsMarkup = markup;
+  }
+  cards.classList.toggle("picking", liquidity);
+}
+
 function renderTicket() {
   const flight = selectedFlight(), row = selectedRow(), connected = Boolean(wallet()?.address);
   const side = names(row);
@@ -433,22 +461,14 @@ function renderTicket() {
   const open = market && market.state === OPEN && !flight?.result;
   const empty = !market || market.yes_pool === 0n || market.no_pool === 0n;
   const liquidity = view.tab === "liquidity";
-  // What the market asks; a gate-change market also names the gate it compares against.
-  const question = row ? marketQuestion(row) + (marketKind(row).kind === MARKET_GATE && flight?.baseline_gate ? ` (listed at gate ${flight.baseline_gate}, now ${flight.gate || "none"})` : "") : "";
   $("#chain-market-status").textContent = !flight ? "" : !market ? "Loading market prices…" :
-    !open ? `${question}: ${market.state === OPEN ? "the result is in; the market is settling" : stateLabel(row, market.state)}. Redeem winning shares below.` :
-    empty ? `${question}. The pool is empty. The first deposit sets the opening price.` :
-    `${question} · Pool ${fromMicro(market.yes_pool)} ${side.yes} / ${fromMicro(market.no_pool)} ${side.no} shares · 2% fee to liquidity providers`;
-  $("#chain-yes span").textContent = side.yes;
-  $("#chain-no span").textContent = side.no;
+    !open ? `${market.state === OPEN ? "The result is in; the market is settling" : stateLabel(row, market.state)}. Redeem winning shares below.` :
+    empty ? "The pool is empty. The first deposit sets the opening price." :
+    `Pool ${fromMicro(market.yes_pool)} ${side.yes} / ${fromMicro(market.no_pool)} ${side.no} shares · 2% fee to liquidity providers`;
   $("label[for=chain-init]").textContent = `Opening chance of ${side.yes} (%)`;
   for (const button of document.querySelectorAll("#chain-tabs [data-chain-tab]")) button.setAttribute("aria-pressed", String(button.dataset.chainTab === view.tab));
-  $("#chain-sides").hidden = liquidity;
+  renderCards(flight, liquidity);
   $("#chain-init-field").hidden = !liquidity || !market || market.lp_supply !== 0n;
-  for (const [selector, side] of [["#chain-yes", SIDE_YES], ["#chain-no", SIDE_NO]]) {
-    $(selector).setAttribute("aria-pressed", String(view.side === side));
-    $(selector + "-price").textContent = market && !empty ? percent(sidePrice(market, side)) : "—";
-  }
   const privateOption = $("#chain-pay option[value=private]");
   privateOption.disabled = connected && !wallet().privateInputs;
   if (privateOption.disabled) $("#chain-pay").value = "public";
@@ -564,8 +584,12 @@ $("#chain-airlines").addEventListener("click", (event) => {
 $("#chain-board").addEventListener("click", (event) => {
   const row = event.target.closest("[data-chain-row]");
   if (!row) return;
+  // A price chip picks its market and side; elsewhere on the row keeps the market already
+  // selected in this flight, or takes its first one (the delay market).
   const pick = event.target.closest("[data-chain-flight]");
-  view.selected = Number(row.dataset.chainRow);
+  const rows = marketsOf(view.flights.find((flight) => flight.flight_key === row.dataset.chainRow));
+  if (pick) view.selected = Number(pick.dataset.chainFlight);
+  else if (!rows.some((market) => market.market_id === view.selected)) view.selected = rows[0]?.market_id ?? null;
   const flight = selectedFlight();
   if (flight) window.dispatchEvent(new CustomEvent("runway-focus-flight", {detail: {kind: view.kind, flight_key: flight.flight_key,
     airline: flight.airline, number: flight.flight_number, city: flight.city}}));
@@ -576,8 +600,19 @@ $("#chain-board").addEventListener("click", (event) => {
   loadMarket().then(render);
 });
 for (const button of document.querySelectorAll("#chain-tabs [data-chain-tab]")) button.addEventListener("click", () => { view.tab = button.dataset.chainTab; render(); });
-$("#chain-yes").addEventListener("click", () => { view.side = SIDE_YES; render(); });
-$("#chain-no").addEventListener("click", () => { view.side = SIDE_NO; render(); });
+// A side in a question card picks that market and side; on the liquidity tab, the card itself.
+$("#chain-cards").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-card-market]");
+  if (!card) return;
+  const id = Number(card.dataset.cardMarket);
+  const side = event.target.closest("[data-card-side]")?.dataset.cardSide;
+  if (side && view.tab !== "liquidity") view.side = Number(side);
+  else if (!side && view.tab !== "liquidity") return;
+  const changed = id !== view.selected;
+  view.selected = id;
+  render();
+  if (changed) loadMarket().then(render);
+});
 $("#chain-amount").addEventListener("input", renderTicket);
 $("#chain-form").addEventListener("submit", (event) => {
   event.preventDefault();

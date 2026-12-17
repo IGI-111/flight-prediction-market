@@ -111,11 +111,8 @@
           <div class="ticket-heading"><h2 id="chain-ticket-title" tabindex="-1">On-chain ticket</h2><span class="ticket-tag">USDCx</span><button id="mobile-ticket-close" class="icon-button" type="button" aria-label="Close ticket"><svg><use href="#i-close"/></svg></button></div>
           <div id="chain-ticket-flight" class="ticket-flight"></div><p id="chain-market-status" class="quote-status"></p>
           <form id="chain-form">
+            <div class="market-cards" id="chain-cards" aria-label="Markets on this flight"></div>
             <div class="market-types chain-tabs" id="chain-tabs" aria-label="Action"><button type="button" data-chain-tab="buy" aria-pressed="true">Buy</button><button type="button" data-chain-tab="liquidity" aria-pressed="false">Add liquidity</button></div>
-            <div class="sides" id="chain-sides" aria-label="Choose an outcome">
-              <button class="side over" type="button" id="chain-yes" aria-pressed="true"><span>Late</span><strong id="chain-yes-price">—</strong></button>
-              <button class="side under" type="button" id="chain-no" aria-pressed="false"><span>Not late</span><strong id="chain-no-price">—</strong></button>
-            </div>
             <div class="field" id="chain-init-field" hidden>
               <label for="chain-init">Opening chance of Late (%)</label>
               <div class="amount chain-amount"><input id="chain-init" type="number" value="20" min="1" max="99" step="1" inputmode="numeric"></div>
