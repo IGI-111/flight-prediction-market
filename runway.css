@@ -22,9 +22,11 @@ svg { display: inline-block; width: 18px; height: 18px; vertical-align: middle; 
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 [hidden] { display: none !important; }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
-.header-inner { min-height: 68px; max-width: 1510px; margin: auto; padding: 0 40px; display: flex; align-items: center; gap: 54px; }
+.header-inner { min-height: 68px; max-width: 1510px; margin: auto; padding: 0 40px; display: flex; align-items: center; gap: 0; }
 .brand { display: inline-flex; align-items: center; font-size: 25px; font-weight: 850; letter-spacing: -.07em; }
 .brand img { margin-right: 9px; }
+.tagline { margin-left: 16px; padding: 3px 0 3px 15px; border-left: 1px solid var(--line); color: var(--muted); font: 600 12px var(--mono); letter-spacing: .01em; }
+.tagline b { color: var(--accent-text); font-weight: 800; }
 .brand span, h1 span { color: #517737; }
 .balance-button svg { width: 16px; height: 16px; }
 .header-actions { margin-left: auto; display: flex; gap: 13px; align-items: center; }
@@ -32,15 +34,8 @@ svg { display: inline-block; width: 18px; height: 18px; vertical-align: middle; 
 .live-tag i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #70994e; flex: none; }
 .balance-button { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 9px 12px; font: 700 12px var(--mono); white-space: nowrap; }
 .balance-button:hover, .select-wrap:hover { border-color: #92a48f; }
-.shell { max-width: 1510px; padding: 0 40px; margin: auto; }
-.intro { display: flex; align-items: end; justify-content: space-between; gap: 25px; padding: 33px 0 26px; }
-h1 { font-size: clamp(38px, 4vw, 55px); font-weight: 820; letter-spacing: -.071em; line-height: .99; }
-.intro p { margin-top: 12px; color: var(--muted); font-size: 14px; }
-.headline-stats { display: flex; align-items: center; padding-bottom: 1px; white-space: nowrap; }
-.headline-stats > div { min-width: 113px; border-left: 1px solid #dce3d9; padding: 0 18px; }
-.headline-stats > div:last-child { padding-right: 0; }
-.stat-label, .telemetry-label { display: block; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .065em; text-transform: uppercase; }
-.headline-stats strong { display: block; font-size: 23px; font-weight: 780; letter-spacing: -.05em; margin-top: 5px; font-variant-numeric: tabular-nums; }
+.shell { max-width: 1510px; padding: 24px 40px 0; margin: auto; }
+.telemetry-label { display: block; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .065em; text-transform: uppercase; }
 .dashboard { display: grid; grid-template-columns: minmax(0,1fr) 350px; gap: 18px; align-items: start; }
 .market-column, .side-column { display: grid; min-width: 0; gap: 18px; }
 .dashboard > .open-positions { grid-column: 1 / -1; }
@@ -51,6 +46,8 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .radar-header { height: 55px; padding: 0 15px 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #f4f8f1; border-bottom: 1px solid #33473a; }
 .radar-title { display: flex; align-items: center; gap: 9px; }
 .radar-title > svg { color: #b8df86; width: 19px; height: 19px; }
+.airport-badge { padding: 3px 6px; border: 1px solid #3b5143; border-radius: 5px; color: #d0ded1; font: 700 10px var(--mono); letter-spacing: .06em; }
+.radar-count { color: #a7b8aa; font-size: 11px; font-weight: 600; white-space: nowrap; }
 .live-tag { background: #253a29; color: #c2e5a8; padding: 5px 8px; margin-left: 4px; }
 .live-tag i { background: #b2e16f; box-shadow: 0 0 8px #b2e16670; }
 .icon-button { display: grid; place-items: center; height: 33px; width: 33px; border: 1px solid var(--line); border-radius: 7px; background: transparent; }
@@ -70,7 +67,6 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .map-pin .pin-label { display: none; position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 5px 7px; background: #13231bf2; color: #ddf8bd; border: 1px solid #52744a; border-radius: 5px; font: 700 10px var(--mono); pointer-events: none; }
 .map-pin:hover .pin-label, .map-pin:focus-visible .pin-label, .map-pin.selected .pin-label { display: block; }
 .map-region { position: absolute; z-index: 1; pointer-events: none; top: 13px; left: 14px; display: grid; gap: 5px; color: #b3c5b8; border: 1px solid #3b5143; background: #14251de8; border-radius: 6px; padding: 8px 9px; font: 10px var(--mono); }
-.map-region span:first-child { font-size: 9px; letter-spacing: .1em; color: #d0ded1; }
 #trajectory-key { color: #d5f383; }
 .map-controls { position: absolute; z-index: 3; right: 13px; top: 13px; display: grid; gap: 4px; }
 .map-legend, .map-credit { position: absolute; pointer-events: none; bottom: 12px; color: #becdc2; background: #14251deb; border: 1px solid #3b5143; border-radius: 6px; padding: 6px 8px; font-size: 10px; }
@@ -80,7 +76,7 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .traffic { background: #86a694; }
 .map-credit { right: 13px; }
 .map-credit a { pointer-events: auto; text-decoration: underline; text-underline-offset: 2px; }
-.telemetry { min-height: 66px; padding: 12px 17px; display: grid; grid-template-columns: 1.32fr 1.05fr 1fr 1fr 1fr; gap: 9px; align-items: center; color: #eef5ec; border-top: 1px solid #33473a; }
+.telemetry { min-height: 66px; padding: 12px 17px; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 9px; align-items: center; color: #eef5ec; border-top: 1px solid #33473a; }
 .telemetry > div { min-width: 0; }
 .telemetry-label { color: #a7b8aa; font-size: 9px; white-space: nowrap; letter-spacing: .075em; }
 .telemetry strong { display: block; margin-top: 5px; font: 700 13px var(--mono); white-space: nowrap; }
@@ -131,8 +127,14 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .price-chip.over { background: #eaf3e8; color: #2d6239; }
 .price-chip.under { background: #eff0f8; color: #4a527e; }
 .price-chip:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
-.closed-label, .no-flights { color: var(--muted); font-size: 12px; }
-.market-question { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.closed-label, .no-flights, .no-market { color: var(--muted); font-size: 12px; }
+.add-liquidity { padding: 5px 7px; border: 1px dashed var(--line); border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.narrow-only { display: none; }
+.add-liquidity:hover { color: var(--text); border-color: var(--accent-text); }
+.status-line { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.board-time { min-width: 62px; font: 600 11px var(--mono); color: var(--muted); }
+.flight-table .market-col { text-align: right; white-space: nowrap; }
+.flight-table .price-chip { min-width: 48px; }
 .flight-table td.no-flights { text-align: center; padding: 26px 10px; }
 .ticket-heading { height: 55px; display: flex; align-items: center; justify-content: space-between; padding: 0 17px; border-bottom: 1px solid var(--line); }
 .ticket-tag { color: var(--muted); background: #eff2ed; border-radius: 5px; font: 700 10px var(--mono); letter-spacing: .04em; padding: 5px 6px; }
@@ -155,7 +157,6 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .market-card:not(.selected) .side { opacity: .78; }
 .market-cards.picking .market-card { cursor: pointer; }
 .market-cards.picking .market-card:not(.selected):hover { border-color: #9bb987; }
-.market-stack { display: grid; gap: 8px; }
 .side { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 11px 10px; border: 1px solid var(--line); border-radius: 7px; background: #f8faf7; font-size: 13px; font-weight: 720; }
 .side strong { font: 700 14px var(--mono); }
 .side.over { color: #2d6239; background: #edf5e9; }
@@ -164,6 +165,10 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .side.under[aria-pressed=true] { background: #e4e7f7; border-color: #7881ad; box-shadow: inset 0 0 0 1px #7881ad; }
 .field-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; }
 .field-label span { color: var(--muted); font-size: 10px; }
+.quantity-field > label { display: block; margin-bottom: 7px; }
+.chain-amount.with-unit { grid-template-columns: 1fr auto; }
+.chain-amount.with-unit input { padding-left: 52px; }
+.chain-amount .unit { padding: 0 12px; color: var(--muted); font: 700 11px var(--mono); }
 .field-label b { font-family: var(--mono); }
 .amount { display: grid; grid-template-columns: 39px 1fr 39px; align-items: center; min-height: 40px; overflow: hidden; border: 1px solid var(--line); border-radius: 7px; }
 .amount button { height: 100%; background: #f7f9f5; color: #475b4d; font-size: 19px; }
@@ -199,7 +204,6 @@ dialog::backdrop { background: #10271bb3; }
   .shell, .header-inner { padding-inline: 25px; }
   .dashboard { grid-template-columns: minmax(0,1fr) 315px; gap: 14px; }
   .side-column, .market-column { gap: 14px; }
-  .header-inner { gap: 34px; }
 }
 @media(max-width: 900px) {
   .shell, .header-inner { padding-inline: 15px; }
@@ -209,7 +213,6 @@ dialog::backdrop { background: #10271bb3; }
 }
 @media(max-width: 740px) {
   .shell, .header-inner { padding-inline: 15px; }
-  .header-inner { gap: 22px; }
   .dashboard { display: flex; flex-direction: column; }
   .market-column, .side-column { display: contents; }
   .dashboard .panel { width: 100%; }
@@ -231,14 +234,8 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
   .header-actions { gap: 5px; }
   .balance-button { padding: 6px; font-size: 11px; }
   .balance-button svg { display: none; }
-  .intro { align-items: start; flex-direction: column; gap: 17px; padding: 23px 0 17px; }
-  .intro p { font-size: 13px; margin-top: 8px; }
-  .headline-stats > div { min-width: 0; padding: 0 11px; }
-  .headline-stats > div:first-child { padding-left: 0; border: none; }
-  .headline-stats strong { font-size: 18px; }
   .map { height: 270px; }
-  .telemetry { padding: 9px 10px; gap: 6px; grid-template-columns: 1fr 1.2fr 1fr 1fr; }
-  .telemetry > div:nth-child(4) { display: none; }
+  .telemetry { padding: 9px 10px; gap: 6px; grid-template-columns: 1.3fr 1fr 1fr 1fr; }
   .telemetry strong { font-size: 10px; }
   .telemetry-label { font-size: 8px; }
   .map-pin:not(.selected) { width: 25px; height: 25px; }
@@ -255,12 +252,21 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 .map-pin.live-flight { background: #29454b; border-color: #85d6d4; color: #9fe6e4; }
 .map-pin.live-flight.selected { background: #abefeb; color: #102c2b; box-shadow: 0 0 0 4px #8ee8e040; }
 @media(max-width:565px) {
-  .headline-stats > div:last-child { display: none; }
   .radar-header { padding-inline: 9px; }
   .radar-title { gap: 5px; }
   .radar-title h2 { font-size: 14px; white-space: nowrap; }
   .radar-title > svg { width: 15px; height: 15px; }
   .radar-title .live-tag { display: none; }
+  .radar-title .radar-count, .tagline { display: none; }
+  #chain-markets .flight-table { min-width: 0; }
+  #chain-markets .flight-table th:nth-child(2), #chain-markets .flight-table td:nth-child(2), #chain-markets .board-time { display: none; }
+  #chain-markets .flight-table th, #chain-markets .flight-table td { padding-inline: 5px; }
+  #chain-markets .flight-table th:first-child, #chain-markets .flight-table td:first-child { padding-left: 12px; }
+  #chain-markets .flight-table th:last-child, #chain-markets .flight-table td:last-child { padding-right: 12px; }
+  #chain-markets .flight-name { gap: 7px; }
+  .wide-only { display: none; }
+  .narrow-only { display: inline; }
+  #chain-markets .flight-table .price-chip { min-width: 40px; padding: 6px 5px; }
   .radar-actions { gap: 4px; }
 }
 .radar.expanded { position: fixed; inset: 10px; z-index: 10; display: flex; flex-direction: column; box-shadow: 0 0 0 20px #101d18c9; width: auto; }
@@ -278,7 +284,6 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 .airline-filter .airline-mark.chain-airline { font-size: 8px; }
 .airline-filter small { font-weight: 600; opacity: .7; }
 .quote-status { color: var(--muted); font-size: 11px; margin: 8px 16px 0; line-height: 1.4; }
-.estimate-time { display: block; font: 10px var(--mono); color: var(--muted); margin-top: 5px; }
 
 .theme-button { color: var(--muted); background: var(--surface); }
 @media(max-width:565px) {
@@ -288,6 +293,8 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 :root {
   --control: light-dark(#f7f9f5, #223229);
   --highlight: light-dark(#f7faef, #28392c);
+  --row-hover: light-dark(#f8f9f7, #223027);
+  --row-selected: light-dark(#f2f3f0, #26332a);
   --subtle: light-dark(#eff2ed, #2a3b30);
   --accent-text: light-dark(#517737, #b7e879);
   --green-wash: light-dark(#edf3e7, #293e2c);
@@ -312,13 +319,15 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
   --green: light-dark(#245c39, #b8e995);
 }
 .brand span, h1 span { color: var(--accent-text); }
-.headline-stats > div { border-color: var(--line); }
 .icon-button:hover { background: var(--green-wash); }
 .filters button { background: var(--surface); }
 .filters button[aria-pressed=true] { background: var(--green-wash); border-color: light-dark(#243b2f,#6c9568); color: var(--ink); }
 .filters button[aria-pressed=true] svg { color: var(--ink); }
 .flight-table th, .ticket-flight, .amount button, .market-sources button { background: var(--control); }
-.flight-table tbody tr:hover, .flight-table tbody tr.selected { background: var(--highlight); }
+.flight-table tbody tr:hover { background: var(--row-hover); }
+.flight-table tbody tr.selected { background: var(--row-selected); }
+.flight-table tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent-text); }
+.flight-table .price-chip.current { box-shadow: 0 0 0 1.5px var(--accent-text); }
 .ticket-tag, .flight-status, .market-types { background: var(--subtle); }
 .flight-status { color: var(--muted); }
 .delay-pip.good, .price-chip.over, .side.over { color: var(--over-text); background: var(--over-bg); }
@@ -370,7 +379,6 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 [data-carrier="breeze"] { --carrier-color: var(--radar-breeze); }
 [data-carrier="other"] { --carrier-color: var(--lime); }
 .map-legend .radar-other { background: var(--lime); }
-.map-legend .background { background: #9fb3a466; }
 .map-pin.board-flight.selected { color: #16281b; background: var(--lime); border-color: #e0ff9b; box-shadow: 0 0 0 5px #c6fa5635; }
 .map-pin.ground { border-radius: 7px; }
 .map-pin.ground svg { transform: none; opacity: .8; }

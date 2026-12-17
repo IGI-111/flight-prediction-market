@@ -46,6 +46,7 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#" aria-label="Runway home"><img src="runway.svg" alt="" width="36" height="36">Runway<span>.</span></a>
+      <span class="tagline">ETAs that <b>pay</b></span>
       <div class="header-actions">
         <button class="theme-button icon-button" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
         <button id="chain-wallet" class="balance-button" type="button"><svg><use href="#i-wallet"/></svg><span id="chain-wallet-label">Connect wallet</span></button>
@@ -54,13 +55,6 @@
   </header>
 
   <main class="shell">
-    <section class="intro" aria-labelledby="page-title">
-      <div><h1 id="page-title">Flight markets<span>.</span></h1><p>ETAs that Pay</p></div>
-      <div class="headline-stats">
-        <div class="airport-stat"><span class="stat-label">Arrival airport</span><strong>MSY</strong></div>
-      </div>
-    </section>
-
     <div class="dashboard">
         <section id="chain-positions" class="panel open-positions" hidden aria-labelledby="chain-positions-title">
           <div class="open-positions-heading">
@@ -73,33 +67,33 @@
       <div class="market-column">
         <section id="radar" class="radar panel" aria-labelledby="radar-title">
           <div class="radar-header">
-            <div class="radar-title"><svg><use href="#i-radar"/></svg><h2 id="radar-title">Live radar</h2><span class="live-tag" id="radar-tag"><i></i> ADS-B</span></div><div class="radar-actions">
+            <div class="radar-title"><svg><use href="#i-radar"/></svg><h2 id="radar-title">Live radar</h2><span class="airport-badge">MSY</span><span class="live-tag" id="radar-tag"><i></i> ADS-B</span><span class="radar-count" id="radar-count"></span></div><div class="radar-actions">
             <button id="mobile-ticket-open" type="button" aria-haspopup="dialog">Ticket</button>
             <button id="expand-map" class="icon-button" type="button" aria-label="Expand radar" title="Expand radar"><svg><use href="#i-maximize"/></svg></button></div>
           </div>
           <div id="map" class="map">
             <canvas id="map-canvas" aria-label="Map of aircraft around New Orleans"></canvas>
-            <div class="map-region"><span>NEW ORLEANS · MSY</span><span id="radar-clock">00:00:00 UTC</span><span id="trajectory-key" hidden></span></div>
+            <div class="map-region" id="trajectory-key" hidden></div>
             <div id="map-markers" class="map-markers" aria-label="Flights on radar"></div>
             <div class="map-controls" aria-label="Map controls">
               <button class="icon-button" type="button" data-zoom="1" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
               <button class="icon-button" type="button" data-zoom="-1" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
               <button class="icon-button" type="button" data-reset-map aria-label="Reset map view" title="Reset map view"><svg><use href="#i-target"/></svg></button>
             </div>
-            <div class="map-legend" aria-label="Aircraft by airline"><span><i class="radar-delta"></i>Delta</span><span><i class="radar-united"></i>United</span><span><i class="radar-american"></i>American</span><span><i class="radar-southwest"></i>Southwest</span><span><i class="radar-breeze"></i>Breeze</span><span><i class="radar-other"></i>Other market</span><span><i class="background"></i>Other traffic</span></div>
+            <div class="map-legend" id="map-legend" aria-label="Airlines with markets on the radar" hidden></div>
             <small class="map-credit"><a href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a> · Natural Earth · U.S. Census</small>
           </div>
-          <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry"></div>
+          <div class="telemetry" id="telemetry" aria-label="Selected flight telemetry" hidden></div>
         </section>
 
 
         <section id="chain-markets" class="panel markets-panel" aria-labelledby="chain-market-title">
-          <div class="market-heading"><div><h2 id="chain-market-title">On-chain markets</h2><p id="chain-feed-status">Connecting to the publisher…</p></div></div>
+          <div class="market-heading"><div><h2 id="chain-market-title">Markets</h2><p id="chain-feed-status">Connecting to the publisher…</p></div></div>
           <div class="market-sources" aria-label="Flight direction"><button type="button" data-chain-kind="A" aria-pressed="true">Arrivals</button><button type="button" data-chain-kind="D" aria-pressed="false">Departures</button></div>
           <div class="market-sources airline-filter" id="chain-airlines" aria-label="Airline"></div>
           <div class="flight-table-wrap">
             <table class="flight-table">
-              <thead><tr><th scope="col">Flight</th><th scope="col">Route</th><th scope="col">Status</th><th scope="col">Market</th></tr></thead>
+              <thead id="chain-board-head"></thead>
               <tbody id="chain-board"></tbody>
             </table>
           </div>
@@ -108,7 +102,7 @@
       </div>
       <aside class="side-column" aria-label="Market details and trade ticket">
         <section class="ticket panel" id="chain-ticket" aria-labelledby="chain-ticket-title">
-          <div class="ticket-heading"><h2 id="chain-ticket-title" tabindex="-1">On-chain ticket</h2><span class="ticket-tag">USDCx</span><button id="mobile-ticket-close" class="icon-button" type="button" aria-label="Close ticket"><svg><use href="#i-close"/></svg></button></div>
+          <div class="ticket-heading"><h2 id="chain-ticket-title" tabindex="-1">Ticket</h2><button id="mobile-ticket-close" class="icon-button" type="button" aria-label="Close ticket"><svg><use href="#i-close"/></svg></button></div>
           <div id="chain-ticket-flight" class="ticket-flight"></div><p id="chain-market-status" class="quote-status"></p>
           <form id="chain-form">
             <div class="market-cards" id="chain-cards" aria-label="Markets on this flight"></div>
@@ -118,8 +112,8 @@
               <div class="amount chain-amount"><input id="chain-init" type="number" value="20" min="1" max="99" step="1" inputmode="numeric"></div>
             </div>
             <div class="field quantity-field">
-              <div class="field-label"><label for="chain-amount">Amount</label><span>testnet USDCx</span></div>
-              <div class="amount chain-amount"><input id="chain-amount" type="text" value="1" inputmode="decimal" autocomplete="off" required></div>
+              <label for="chain-amount">Amount</label>
+              <div class="amount chain-amount with-unit"><input id="chain-amount" type="text" value="1" inputmode="decimal" autocomplete="off" required><span class="unit" id="chain-unit">USDCx</span></div>
             </div>
             <div class="field chain-pay-field">
               <label for="chain-pay">Pay from</label>
@@ -127,7 +121,6 @@
             </div>
             <div class="ticket-totals">
               <div><span id="chain-receive-label">You receive</span><strong id="chain-receive">—</strong></div>
-              <div id="chain-average-row"><span>Average price</span><strong id="chain-average">—</strong></div>
               <div id="chain-payout-row"><span>Pays if right</span><strong class="payout" id="chain-payout">—</strong></div>
             </div>
             <p id="chain-error" role="alert" hidden></p>
@@ -138,7 +131,7 @@
         </section>
       </aside>
     </div>
-    <footer><span>Runway · Flight markets on Aleo</span></footer>
+    <footer><span id="site-footer">Runway · Flight markets on Aleo</span></footer>
   </main>
 
   <dialog id="mobile-ticket-dialog" aria-labelledby="chain-ticket-title"></dialog>

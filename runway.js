@@ -15,6 +15,7 @@ const operators = {
   WN:["SWA"], B6:["JBU"], AS:["ASA","QXE"], NK:["NKS"], F9:["FFT"], G4:["AAY"], MX:["MXY"], SY:["SCX"]
 };
 const marks = {DL:"delta", UA:"united", AA:"american", WN:"southwest", MX:"breeze"};
+const legendNames = {delta:"Delta", united:"United", american:"American", southwest:"Southwest", breeze:"Breeze", other:"Other airline"};
 const carriers = {DAL:"delta", UAL:"united", AAL:"american", EDV:"delta", ENY:"american", PDT:"american", JIA:"american", GJS:"united"};
 // Board flights (all, or only those with an open market) by every callsign they may fly under.
 function byCallsign(flights) {
@@ -546,16 +547,25 @@ function renderRadar() {
   key.textContent = route ? `${route.from.code} → ${route.to.code} ${aircraft ? "flight path" : selection?.missing ? "· not airborne" : "· locating…"}` : "– – Projected track";
   const market = selection && marketOfSelection(aircraft);
   const name = flight ? `${flight.airline} ${flight.number}` : null;
-  const telemetry = [
-    ["Feed",live.status === "live" ? "ADS-B live" : live.status === "stale" ? "Last fix" : "ADS-B"],
-    selection ? ["Market",market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market"] :
-      ["Markets in the air",`${traffic.filter(marketFor).length} of ${new Set([...bettable.values()].flat().map((flight) => flight.flight_key)).size}`],
-    ["Aircraft",aircraft?.callsign ?? name ?? live.aircraft.length],
-    ["Altitude",aircraft ? (aircraft.ground ? "On the ground" : `${count.format(aircraft.altitude)} ft`) : selection?.missing ? "Not airborne" : selection ? "Locating…" : "—"],
+  // The selected flight's telemetry; nothing while no flight is selected.
+  const telemetry = $("#telemetry");
+  telemetry.hidden = !selection;
+  if (selection) telemetry.innerHTML = [
+    ["Market",market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market"],
+    ["Aircraft",aircraft?.callsign ?? name ?? "—"],
+    ["Altitude",aircraft ? (aircraft.ground ? "On the ground" : `${count.format(aircraft.altitude)} ft`) : selection.missing ? "Not airborne" : "Locating…"],
     ["Distance",aircraft ? `${count.format(Math.round(aircraft.distance))} NM` : "—"]
-  ];
-  $("#telemetry").innerHTML = telemetry.map(([label,value]) =>
-    `<div><span class="telemetry-label">${label}</span><strong>${value}</strong></div>`).join("");
+  ].map(([label,value]) => `<div><span class="telemetry-label">${label}</span><strong>${value}</strong></div>`).join("");
+
+  // How many markets are in the air, and a legend of just the airlines on screen.
+  const flying = traffic.filter(marketFor);
+  $("#radar-count").textContent = flying.length ? `${flying.length} in the air` : "";
+  const airlines = [...new Set(flying.map((plane) => marketFor(plane).airline))]
+    .map((code) => marks[code] ?? "other").filter((carrier, index, all) => all.indexOf(carrier) === index);
+  const legendMarkup = airlines.map((carrier) => `<span><i class="radar-${carrier}"></i>${legendNames[carrier]}</span>`).join("");
+  const legend = $("#map-legend");
+  if (legend.innerHTML !== legendMarkup) legend.innerHTML = legendMarkup;
+  legend.hidden = !airlines.length;
 }
 
 function resizeRadar() {
@@ -687,6 +697,3 @@ async function loadLive() {
 }
 
 loadLive();
-function updateClock() { $("#radar-clock").textContent = utc(Date.now()); }
-updateClock();
-setInterval(updateClock, 1000);
