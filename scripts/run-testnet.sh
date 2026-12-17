@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Runs Runway against flight_markets.aleo on the network in publisher/.env (testnet by
-# default): the publisher, which also serves the page, and the market maker. Ctrl-C stops both.
+# Runs Runway on the network in publisher/.env (testnet by default): the publisher, which also
+# serves the page, and the market maker. Markets live in flight_markets_usdcx.aleo and are paid
+# in testnet USDCx; the flights and results they settle on come from flight_markets.aleo.
+# Ctrl-C stops both.
 #
 #   scripts/run-testnet.sh              # publisher + maker
 #   scripts/run-testnet.sh --no-maker   # publisher only (someone else runs the maker)
@@ -14,7 +16,7 @@
 # Configuration is publisher/.env (copied from .env.example on first run):
 #   VERIFIER_PRIVATE_KEY   must be the verifier the program was initialised with; empty = mirror
 #   FEE_PAYER_PRIVATE_KEY  optional; pays the publisher's fees (defaults to the verifier)
-#   MAKER_PRIVATE_KEY      the maker's account (needs public credits); empty = no maker
+#   MAKER_PRIVATE_KEY      the maker's account (public USDCx for liquidity, credits for fees); empty = no maker
 #   MAKER_*                optional maker settings, see maker/market-maker.mjs
 #
 # State that outlives a run and is never deleted here: publisher/publisher.db (flights,
@@ -77,6 +79,7 @@ URL="http://$BIND"
 ALEO_ENDPOINT="${ALEO_ENDPOINT:-https://api.explorer.provable.com/v1}"
 ALEO_NETWORK="${ALEO_NETWORK:-testnet}"
 PROGRAM_ID="${PROGRAM_ID:-flight_markets.aleo}"
+MARKET_PROGRAM_ID="${MARKET_PROGRAM_ID:-flight_markets_usdcx.aleo}"
 ! curl -s -o /dev/null "$URL/" || die "$URL is already in use (another publisher running?)"
 
 # ---------------------------------------------------------------- processes
@@ -126,7 +129,9 @@ follow() { # name
 say "Building the publisher..."
 (cd "$ROOT/publisher" && cargo build -q) || die "cargo build failed"
 
-say "Starting the publisher on $URL ($PROGRAM_ID on $ALEO_NETWORK)"
+say "Starting the publisher on $URL (markets in $MARKET_PROGRAM_ID, flights from $PROGRAM_ID, on $ALEO_NETWORK)"
+curl -sf -o /dev/null "$ALEO_ENDPOINT/$ALEO_NETWORK/program/$MARKET_PROGRAM_ID" ||
+  die "$MARKET_PROGRAM_ID is not deployed on $ALEO_NETWORK ($ALEO_ENDPOINT)"
 # Run from publisher/: DATABASE_URL and STATIC_DIR in .env are relative to it.
 start publisher bash -c "cd '$ROOT/publisher' && exec ./target/debug/publisher serve"
 for _ in $(seq 1 60); do curl -sf "$URL/health" >/dev/null && break; kill -0 "${pids[0]}" 2>/dev/null || break; sleep 1; done

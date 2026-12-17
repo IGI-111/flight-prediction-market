@@ -17,7 +17,7 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&am
 const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const wallet = () => window.runwayChain;
-// Rounding leaves records worth a few millionths of a credit; they are not worth listing.
+// Rounding leaves records worth a few millionths of a USDCx; they are not worth listing.
 const DUST = 1000n;
 const PENDING_KEY = "runway-chain-pending-v1";
 const airlineNames = {DL:"Delta Air Lines", UA:"United Airlines", AA:"American Airlines", WN:"Southwest", NK:"Spirit Airlines", B6:"JetBlue Airways", F9:"Frontier Airlines", AS:"Alaska Airlines", G4:"Allegiant Air", MX:"Breeze Airways", SY:"Sun Country", AC:"Air Canada", BA:"British Airways"};
@@ -25,7 +25,9 @@ const airlineMarks = {DL:"delta", UA:"united", AA:"american"};
 const statusLabels = {scheduled:"Scheduled", on_time:"On time", delayed:"Delayed", early:"Early", departed:"Departed", arrived:"Arrived", cancelled:"Cancelled", diverted:"Diverted"};
 const localTime = new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago", hour:"numeric", minute:"2-digit", timeZoneName:"short"});
 const percent = (price) => price === null ? "—" : Math.round(price * 100) + "%";
-const credits = (micro, digits = 2) => fromMicro(micro, digits) + " ALEO";
+// Amounts in the market token's base units (USDCx has 6 decimals, like microcredits).
+const symbol = () => view.config?.token?.symbol ?? "USDCx";
+const money = (micro, digits = 2) => fromMicro(micro, digits) + " " + symbol();
 const newField = () => randomField(crypto.getRandomValues(new Uint8Array(30)));
 
 const view = {
@@ -49,7 +51,7 @@ const api = (path, options) => getJson(view.base + path, options);
 async function findPublisher() {
   try {
     const config = await getJson("/api/config");
-    if (!config?.program_id) return false;
+    if (!config?.market_program_id || !config?.token) return false;
     view.base = "";
     view.config = config;
     view.nodeBase = config.endpoint.replace(/\/$/, "");
@@ -60,8 +62,8 @@ async function findPublisher() {
   }
 }
 
-// A mapping value as plaintext, or null when the key is absent.
-function mapping(name, key, program = view.config.program_id) {
+// A mapping value of the market program as plaintext, or null when the key is absent.
+function mapping(name, key, program = view.config.market_program_id) {
   return getJson(`${view.nodeBase}/${view.config.network}/program/${program}/mapping/${name}/${key}`);
 }
 
@@ -223,7 +225,7 @@ async function claim(pending) {
   if (output.kind === OUT_SHARES) {
     await send("Claim", "claim_shares", [factor, pending.nonce, `${output.market_id}u64`, `${output.side}u8`, `${output.amount}u64`]);
   } else {
-    await send("Claim", "claim_credits", [factor, pending.nonce, `${output.amount}u64`]);
+    await send("Claim", "claim_usdcx", [factor, pending.nonce, `${output.amount}u64`]);
   }
   await until(async () => (await mapping("swap_outputs", pending.nonce)) === null, 20);
   forgetPending(pending.nonce);
@@ -245,9 +247,14 @@ async function swap(label, fn, build, pendingInfo) {
   return claim({...pending, fresh: true});
 }
 
+// A private USDCx record worth at least `amount`, picked by the wallet.
+function payRecord(amount) {
+  return wallet().recordInput(view.config.token.program, "Token", {amount: {gte: `${amount}u128`}});
+}
+
 async function buy() {
   const amount = toMicro($("#chain-amount").value);
-  if (!amount) return fail("Enter an amount in ALEO, for example 2.5.");
+  if (!amount) return fail(`Enter an amount in ${symbol()}, for example 2.5.`);
   const market = await freshMarket();
   const quote = quoteBuy(market, view.side, amount);
   if (quote === 0n) return fail("This market has no liquidity yet.");
@@ -255,23 +262,23 @@ async function buy() {
   const usePrivate = $("#chain-pay").value === "private" && wallet().privateInputs;
   const tail = [`${market.id}u64`, `${view.side}u8`, `${amount}u64`, `${minimum}u64`];
   const output = await swap("Buy", usePrivate ? "buy" : "buy_public", (factor, nonce) => usePrivate ?
-    [wallet().recordInput("credits.aleo", "credits", {microcredits: {gte: `${amount}u64`}}), factor, nonce, ...tail] :
+    [payRecord(amount), factor, nonce, ...tail, wallet().proofInput()] :
     [factor, nonce, ...tail], {kind: "shares", market_id: market.id, side: view.side});
   toast(`Bought ${fromMicro(output.amount)} ${sideName(rowById(market.id), output.side)} shares on ${flightLabel(market.id)}`);
 }
 
 async function addLiquidity() {
   const amount = toMicro($("#chain-amount").value);
-  if (!amount) return fail("Enter an amount in ALEO, for example 25.");
+  if (!amount) return fail(`Enter an amount in ${symbol()}, for example 25.`);
   const market = await freshMarket();
   const opening = Math.round(Number($("#chain-init").value) * 100);
   if (market.lp_supply === 0n && !(opening >= 100 && opening <= 9900)) return fail("Choose an opening chance between 1 and 99 percent.");
-  if (market.lp_supply === 0n && amount < 1_000_000n) return fail("The first deposit into a pool must be at least 1 ALEO.");
+  if (market.lp_supply === 0n && amount < 1_000_000n) return fail(`The first deposit into a pool must be at least 1 ${symbol()}.`);
   const usePrivate = $("#chain-pay").value === "private" && wallet().privateInputs;
   const tail = [newField(), `${market.id}u64`, `${amount}u64`, `${market.lp_supply === 0n ? opening : 5000}u16`];
   await send("Add liquidity", usePrivate ? "add_liquidity" : "add_liquidity_public", usePrivate ?
-    [wallet().recordInput("credits.aleo", "credits", {microcredits: {gte: `${amount}u64`}}), ...tail] : tail);
-  toast(`Added ${credits(amount)} of liquidity to ${flightLabel(market.id)}`);
+    [payRecord(amount), ...tail, wallet().proofInput()] : tail);
+  toast(`Added ${money(amount)} of liquidity to ${flightLabel(market.id)}`);
 }
 
 async function sell(share) {
@@ -279,15 +286,15 @@ async function sell(share) {
   const quote = quoteSell(market, share.side, share.amount);
   if (quote === 0n) throw new Error("The pool cannot buy these shares right now.");
   const output = await swap("Sell", "sell", (factor, nonce) =>
-    [share.input, factor, nonce, `${share.amount}u64`, `${withSlippage(quote)}u64`], {kind: "credits", market_id: share.market_id, side: share.side});
-  toast(`Sold for ${credits(output.amount, 4)}`);
+    [share.input, factor, nonce, `${share.amount}u64`, `${withSlippage(quote)}u64`], {kind: "usdcx", market_id: share.market_id, side: share.side});
+  toast(`Sold for ${money(output.amount, 4)}`);
 }
 
 async function redeem(share) {
   const market = await marketState(share.market_id);
   const payout = redeemValue(market.state, share.side, share.amount);
   await send("Redeem", "redeem", [share.input, `${payout}u64`]);
-  toast(`Redeemed ${credits(payout, 4)}`);
+  toast(`Redeemed ${money(payout, 4)}`);
 }
 
 async function removeLiquidity(position) {
@@ -299,7 +306,7 @@ async function collect(position) {
   const market = await marketState(position.market_id);
   const plan = exitPlan(position.owed_yes, position.owed_no, market.state);
   await send("Collect", "collect", [position.input, `${plan.yesLeft}u64`, `${plan.noLeft}u64`, `${plan.pairs}u64`]);
-  toast(`Collected ${credits(plan.pairs, 4)}${plan.yesLeft + plan.noLeft > 0n ? " and the remaining shares" : ""}`);
+  toast(`Collected ${money(plan.pairs, 4)}${plan.yesLeft + plan.noLeft > 0n ? " and the remaining shares" : ""}`);
 }
 
 // Runs an action, then refreshes everything it could have changed.
@@ -373,7 +380,7 @@ function renderBoard() {
   const status = {
     connecting: "Connecting to the publisher…",
     offline: "The publisher is not reachable. Start it with `cargo run -- serve` in publisher/.",
-    ready: view.config ? `Aleo ${view.config.network} · ${view.config.program_id} · delay, baggage carousel and gate-change markets` : "",
+    ready: view.config ? `Aleo ${view.config.network} · ${view.config.market_program_id} · paid in ${symbol()} · delay, baggage carousel and gate-change markets` : "",
   }[view.status];
   $("#chain-feed-status").textContent = status;
   const markup = boardRows().map(({flight, row}) => {
@@ -407,7 +414,7 @@ function renderTicket() {
   $("#chain-market-status").textContent = !flight ? "" : !market ? "Loading market prices…" :
     !open ? `${question}: ${market.state === OPEN ? "the result is in; the market is settling" : stateLabel(row, market.state)}. Redeem winning shares below.` :
     empty ? `${question}. The pool is empty. The first deposit sets the opening price.` :
-    `${question} · Pool ${credits(market.yes_pool)} ${side.yes} / ${credits(market.no_pool)} ${side.no} shares · 2% fee to liquidity providers`;
+    `${question} · Pool ${fromMicro(market.yes_pool)} ${side.yes} / ${fromMicro(market.no_pool)} ${side.no} shares · 2% fee to liquidity providers`;
   $("#chain-yes span").textContent = side.yes;
   $("#chain-no span").textContent = side.no;
   $("label[for=chain-init]").textContent = `Opening chance of ${side.yes} (%)`;
@@ -431,7 +438,7 @@ function renderTicket() {
   $("#chain-average-row").hidden = liquidity;
   $("#chain-average").textContent = quote ? `${(Number(amount * 10_000n / quote) / 100).toFixed(1)}%` : "—";
   $("#chain-payout-row").hidden = liquidity;
-  $("#chain-payout").textContent = quote ? credits(quote) : "—";
+  $("#chain-payout").textContent = quote ? money(quote) : "—";
 
   const submit = $("#chain-submit");
   submit.disabled = Boolean(view.busy) || (connected && (!open || (!liquidity && empty)));
@@ -459,7 +466,7 @@ function renderPositions() {
     const action = state === OPEN ? actionButton("Sell", "data-chain-sell", index) :
       value > 0n ? actionButton("Redeem", "data-chain-redeem", index) : '<span class="position-paused">Lost</span>';
     rows.push(positionRow(flightLabel(share.market_id), `${sideName(row, share.side)} · ${state === OPEN ? "open" : stateLabel(row, state)}`,
-      [["Shares", fromMicro(share.amount)], ["Pays if right", credits(share.amount)], [state === OPEN ? "Sell value" : "Worth", value === null ? "—" : credits(value, 4)]], action));
+      [["Shares", fromMicro(share.amount)], ["Pays if right", money(share.amount)], [state === OPEN ? "Sell value" : "Worth", value === null ? "—" : money(value, 4)]], action));
   });
   view.positions.forEach((position, index) => {
     const owed = position.owed_yes + position.owed_no > 0n;

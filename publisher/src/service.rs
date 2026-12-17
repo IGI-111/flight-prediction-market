@@ -494,7 +494,7 @@ impl App {
         if self.refresh_market(id).await?.is_some_and(|m| m.state != 0) {
             return Ok(());
         }
-        let tx = self.chain.execute("settle_market", &[format!("{id}u64")]).await?;
+        let tx = self.chain.execute_market("settle_market", &[format!("{id}u64")]).await?;
         db::set_market_settle_tx(&self.pool, id, &tx).await?;
         let app = self.clone();
         let settled = self.wait_for(|| { let app = app.clone(); async move { Ok(app.refresh_market(id).await?.is_some_and(|m| m.state != 0)) } }).await?;
@@ -507,14 +507,14 @@ impl App {
 
     // -------------------------------------------------------------- markets
 
-    /// Reads one market from chain into the local mirror.
+    /// Reads one market from chain (the market program) into the local mirror.
     pub async fn refresh_market(&self, id: i64) -> Result<Option<MarketRow>> {
-        let Some(v) = self.on_chain("markets", &format!("{id}u64")).await? else { return Ok(None) };
+        let Some(v) = self.chain.market_mapping("markets", &format!("{id}u64")).await? else { return Ok(None) };
         let fk = struct_member(&v, "flight_key")?;
         let threshold_minutes = literal_u64(&struct_member(&v, "threshold_minutes")?)? as i64;
         let (kind, param) = match db::market(&self.pool, id).await? {
             Some(known) => (known.kind, known.param),
-            None => match self.on_chain("market_types", &format!("{id}u64")).await? {
+            None => match self.chain.market_mapping("market_types", &format!("{id}u64")).await? {
                 Some(t) => (literal_u64(&struct_member(&t, "kind")?)? as i64, literal_u64(&struct_member(&t, "param")?)? as i64),
                 None => (MARKET_DELAY as i64, threshold_minutes),
             },
@@ -568,7 +568,7 @@ impl App {
 
     /// Picks up new markets and refreshes open ones.
     pub async fn refresh_markets(&self) -> Result<()> {
-        let count = match self.on_chain("market_count", "0u8").await? {
+        let count = match self.chain.market_mapping("market_count", "0u8").await? {
             Some(v) => literal_u64(&v)? as i64,
             None => 0,
         };

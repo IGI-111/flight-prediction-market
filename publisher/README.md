@@ -1,11 +1,11 @@
 # Publisher service
 
-This Rust service is the trusted verifier for `flight_markets.aleo`. It:
+This Rust service is the trusted verifier for `flight_markets.aleo` (`PROGRAM_ID`), and mirrors the markets of `flight_markets_usdcx.aleo` (`MARKET_PROGRAM_ID`), which settle on its flights. It:
 
 1. **Polls** the MSY flight-status feed (`FEED_URL`, every 2 min) and mirrors every row into SQLite. This feeds the UI board, so viewers never hit the feed.
 2. **Registers** flights on request (`POST /flights/register {canonical_id}`). It signs a `FlightRegistration` and submits `register_flight`. Calls are idempotent: one signature and one transaction per flight.
 3. **Resolves** registered flights. When the feed shows `Arrived` / `Departed` / `Cancel…` / `Divert…`, it stores the exact feed bytes as evidence and signs a `FlightResult`. The result is **inserted before submission** (its primary key means a flight is never signed twice), then submitted with `resolve_flight` once `close_height` has passed. Retries resubmit the same payload.
-4. **Auto-settles** open markets once a result is on-chain (`settle_market` can be called by anyone; this is a convenience).
+4. **Auto-settles** open markets of `MARKET_PROGRAM_ID` once a result is on-chain (`settle_market` can be called by anyone; this is a convenience). The market mirror follows that program only, and starts over when it changes.
 5. **Serves** the Runway UI, the JSON API, and a cached adsb.lol proxy.
 
 Formats (`flight_key`, `evidence_hash`, struct layout, outcome rule) are defined in `docs/00-overview.md`. `docs/02-publisher-service-spec.md` is the original AeroAPI design. Its rationale still applies, but the data source and stack changed.

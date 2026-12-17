@@ -81,7 +81,8 @@ test("member reads struct and record plaintexts", () => {
 
 test("config has usable defaults", () => {
   const config = readConfig({MAKER_PRIVATE_KEY:"key", MAKER_AIRLINES:"dl, wn"});
-  assert.equal(config.liquidity, 25_000_000);
+  assert.equal(config.liquidity, 5_000_000, "5 USDCx per market");
+  assert.equal(readConfig({MAKER_LIQUIDITY:"7.5"}).liquidity, 7_500_000);
   assert.equal(config.threshold, 30);
   assert.deepEqual([...config.airlines], ["DL", "WN"]);
   assert.deepEqual([...config.markets], ["delay", "carousel", "gate"]);

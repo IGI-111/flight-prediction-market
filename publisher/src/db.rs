@@ -281,6 +281,23 @@ pub async fn market(pool: &SqlitePool, id: i64) -> Result<Option<MarketRow>> {
     Ok(sqlx::query_as("SELECT * FROM markets WHERE market_id = ?").bind(id).fetch_optional(pool).await?)
 }
 
+/// Points the market mirror at `program`. Rows mirrored from another program are dropped,
+/// since market ids restart in every program; `refresh_markets` reads them in again.
+pub async fn follow_markets(pool: &SqlitePool, program: &str) -> Result<bool> {
+    let current: Option<String> = sqlx::query_scalar("SELECT value FROM mirror_meta WHERE key = 'market_program'").fetch_optional(pool).await?;
+    if current.as_deref() == Some(program) {
+        return Ok(false);
+    }
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM markets").execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO mirror_meta (key, value) VALUES ('market_program', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        .bind(program)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(current.is_some())
+}
+
 pub async fn market_count(pool: &SqlitePool) -> Result<i64> {
     Ok(sqlx::query_scalar("SELECT COALESCE(MAX(market_id) + 1, 0) FROM markets").fetch_one(pool).await?)
 }

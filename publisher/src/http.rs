@@ -186,7 +186,16 @@ async fn health(State(s): St) -> Json<serde_json::Value> {
 async fn config(State(s): St) -> Json<serde_json::Value> {
     let c = &s.app.cfg;
     Json(json!({
+        // The verifier feed (flights, results, details) and the program the markets live in.
         "program_id": c.program_id,
+        "market_program_id": c.market_program_id,
+        // What the markets are paid in: one share pays one base unit (10^-decimals) if it wins.
+        "token": {
+            "program": c.market_token_program,
+            "symbol": c.market_token_symbol,
+            "decimals": 6,
+            "freezelist": c.market_token_freezelist,
+        },
         "network": c.aleo_network,
         "endpoint": c.aleo_endpoint,
         "devnet": c.aleo_devnet,

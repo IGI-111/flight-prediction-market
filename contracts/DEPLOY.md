@@ -1,4 +1,4 @@
-# Deploying `flight_markets.aleo` to Aleo testnet
+# Deploying `flight_markets.aleo` and `flight_markets_usdcx.aleo` to Aleo testnet
 
 Run everything inside the nix shell (`direnv allow` or `nix-shell` from the repo root), which provides Leo 4.5.
 
@@ -50,6 +50,20 @@ Admin (`config[1]`), upgrade owner (`config[3]`) and verifier (`config[0]`, sinc
 Leo prints every variable it loads from a `.env` in the directory tree, values included. Keep keys out of `.env` files above the directory you run `leo` in, or don't keep its output.
 
 Rotate the verifier with `set_verifier <new address>` from the admin account, and hand the admin role to another account with `set_admin <address>`.
+
+## `flight_markets_usdcx.aleo`: the markets, paid in testnet USDCx
+
+Since 2026-12-17 the markets live in `contracts/flight_markets_usdcx`, paid in testnet USDCx (`test_usdcx_stablecoin.aleo`). It reads flights, results and gate/carousel details from `flight_markets.aleo` and has no `init`: the constructor makes the deployer the upgrade owner (`config[3]`), and `set_owner` moves it. `docs/03-amm-markets.md` lists what differs from the credits markets.
+
+| Network | Program id | Upgrade owner | Deploy tx |
+|---|---|---|---|
+| testnet | `flight_markets_usdcx.aleo` | `aleo1enur6fej5tdz50gcl53nlrwvn9spa4n05gswzwqf94rk7w2xvsxq5aljsa` (deployed with that key) | `at1jyyq9v82armey8dyks20pf9hf5p9nqzyngety6nu3qdghm2xrvfq67uy0m` (2026-12-17, 51.0 credits) |
+
+`program.json` takes both dependencies from the network, so a build compiles against the deployed `flight_markets.aleo` and the real `test_usdcx_stablecoin.aleo`. Deploy and upgrade it like the feed program above, from a directory with no `.env` above it, with `PRIVATE_KEY` set to the owner's key.
+
+The real `test_usdcx_stablecoin.aleo` can only be minted by its issuer, so local tests deploy `contracts/test_usdcx_stub` under that name instead: the same records, `MerkleProof` struct, `balances` mapping and signatures for every function the markets call, with an open `mint_public` / `mint_private` and no freeze list. `scripts/e2e-devnode.sh` builds the market program against it and the local `flight_markets`. Never deploy the stub to a public network.
+
+The market maker needs public USDCx for liquidity: send testnet USDCx to its address with `test_usdcx_stablecoin.aleo::transfer_public`.
 
 ## Regenerating the signed test fixtures
 
