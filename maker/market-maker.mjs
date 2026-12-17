@@ -34,7 +34,7 @@ export function readConfig(env = process.env) {
     publisher: (env.PUBLISHER_URL ?? "http://127.0.0.1:4180").replace(/\/$/, ""),
     privateKey: env.MAKER_PRIVATE_KEY ?? "",
     leo: env.LEO_BIN ?? "leo",
-    airlines: new Set((env.MAKER_AIRLINES ?? "DL,UA,AA").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean)),
+    airlines: new Set((env.MAKER_AIRLINES ?? "DL,UA,AA,WN,MX").split(",").map((code) => code.trim().toUpperCase()).filter(Boolean)),
     kind: env.MAKER_KIND === "D" ? "D" : "A",
     threshold: number("MAKER_THRESHOLD_MIN", 30),
     liquidity: Math.round(number("MAKER_LIQUIDITY_CREDITS", 25) * MICRO),

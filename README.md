@@ -25,7 +25,7 @@ Then open <http://127.0.0.1:4180/> and connect Shield or Leo Wallet on testnet. 
 
 The script re-enters `nix-shell` if `leo` isn't on your PATH. It never deletes `publisher/publisher.db` (flights and signed results) or `.maker-state.json` (the liquidity the maker has to withdraw later).
 
-By default the maker keeps up to 8 markets open for Delta, United and American arrivals, with 25 credits each (`MAKER_MAX_OPEN`, `MAKER_AIRLINES`, `MAKER_LIQUIDITY_CREDITS` in `.env`). It takes the liquidity back once a market settles.
+By default the maker keeps up to 8 markets open for arrivals of the airlines that fly most into MSY (Southwest, American, United, Delta and Breeze), with 25 credits each (`MAKER_MAX_OPEN`, `MAKER_AIRLINES`, `MAKER_LIQUIDITY_CREDITS` in `.env`). It takes the liquidity back once a market settles.
 
 To see and trade the same markets from another machine, use `--watch` (or run the publisher with no `VERIFIER_PRIVATE_KEY`). The publisher then starts as a read-only mirror: it reads the feed and the on-chain markets and signs nothing. Registering and resolving flights stay with the one publisher that holds the verifier key, and so does opening new markets. Anyone can trade, and add liquidity to an existing market.
 
