@@ -14,7 +14,7 @@ const operators = {
   DL:["DAL","EDV","SKW"], UA:["UAL","SKW","RPA","GJS","ASH"], AA:["AAL","ENY","PDT","JIA","SKW","RPA"],
   WN:["SWA"], B6:["JBU"], AS:["ASA","QXE"], NK:["NKS"], F9:["FFT"], G4:["AAY"], MX:["MXY"], SY:["SCX"]
 };
-const marks = {DL:"delta", UA:"united", AA:"american"};
+const marks = {DL:"delta", UA:"united", AA:"american", WN:"southwest", MX:"breeze"};
 const carriers = {DAL:"delta", UAL:"united", AAL:"american", EDV:"delta", ENY:"american", PDT:"american", JIA:"american", GJS:"united"};
 // Board flights (all, or only those with an open market) by every callsign they may fly under.
 function byCallsign(flights) {

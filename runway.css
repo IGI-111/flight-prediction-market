@@ -74,7 +74,7 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 #trajectory-key { color: #d5f383; }
 .map-controls { position: absolute; z-index: 3; right: 13px; top: 13px; display: grid; gap: 4px; }
 .map-legend, .map-credit { position: absolute; pointer-events: none; bottom: 12px; color: #becdc2; background: #14251deb; border: 1px solid #3b5143; border-radius: 6px; padding: 6px 8px; font-size: 10px; }
-.map-legend { left: 14px; display: flex; gap: 11px; }
+.map-legend { left: 14px; display: flex; flex-wrap: wrap; gap: 4px 11px; max-width: calc(100% - 28px); }
 .map-legend span { display: flex; align-items: center; gap: 5px; }
 .map-legend i { width: 6px; height: 6px; border-radius: 100%; }
 .traffic { background: #86a694; }
@@ -101,6 +101,8 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .delta { color: #bc3244; }
 .united { color: #315aab; }
 .american { color: #2d668b; }
+.southwest { color: #c95a1e; }
+.breeze { color: #1b8580; }
 .flight-table-wrap { overflow-x: auto; }
 .flight-table { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; white-space: nowrap; }
 .flight-table th { background: #f6f8f4; color: var(--muted); text-transform: uppercase; font-size: 9px; font-weight: 720; letter-spacing: .07em; }
@@ -117,6 +119,8 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .airline-mark.delta { background: #fbe9ec; }
 .airline-mark.united { background: #eaf0fd; }
 .airline-mark.american { background: #e9f1f6; }
+.airline-mark.southwest { background: #edf0fa; }
+.airline-mark.breeze { background: #e1f4f2; }
 .airline-mark svg { width: 17px; height: 17px; }
 .route-text { display: inline-flex; gap: 6px; align-items: center; font: 700 12px var(--mono); }
 .route-text svg { width: 13px; height: 13px; color: #78907e; }
@@ -333,13 +337,17 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 [data-position-market]:hover, [data-position-market]:focus-within { background: var(--highlight); }
 .open-positions .position-list-row:last-child { border-radius: 0 0 12px 12px; }
 
-.dashboard { --radar-delta: #ff8a85; --radar-united: #81bbff; --radar-american: #ffcf70; }
+.dashboard { --radar-delta: #ff8a85; --radar-united: #81bbff; --radar-american: #ffcf70; --radar-southwest: #ff9a5c; --radar-breeze: #6fdfd0; }
 .map-legend .radar-delta { background: var(--radar-delta); }
 .map-legend .radar-united { background: var(--radar-united); }
 .map-legend .radar-american { background: var(--radar-american); }
+.map-legend .radar-southwest { background: var(--radar-southwest); }
+.map-legend .radar-breeze { background: var(--radar-breeze); }
 [data-carrier="delta"] { --carrier-color: var(--radar-delta); }
 [data-carrier="united"] { --carrier-color: var(--radar-united); }
 [data-carrier="american"] { --carrier-color: var(--radar-american); }
+[data-carrier="southwest"] { --carrier-color: var(--radar-southwest); }
+[data-carrier="breeze"] { --carrier-color: var(--radar-breeze); }
 [data-carrier="other"] { --carrier-color: var(--lime); }
 .map-legend .radar-other { background: var(--lime); }
 .map-legend .background { background: #9fb3a466; }
