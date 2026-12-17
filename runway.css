@@ -102,7 +102,7 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .united { color: #315aab; }
 .american { color: #2d668b; }
 .southwest { color: #c95a1e; }
-.breeze { color: #1b8580; }
+.breeze { color: #1d2a6b; }
 .flight-table-wrap { overflow-x: auto; }
 .flight-table { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; white-space: nowrap; }
 .flight-table th { background: #f6f8f4; color: var(--muted); text-transform: uppercase; font-size: 9px; font-weight: 720; letter-spacing: .07em; }
@@ -120,7 +120,7 @@ h2 { font-size: 17px; letter-spacing: -.032em; font-weight: 780; }
 .airline-mark.united { background: #eaf0fd; }
 .airline-mark.american { background: #e9f1f6; }
 .airline-mark.southwest { background: #edf0fa; }
-.airline-mark.breeze { background: #e1f4f2; }
+.airline-mark.breeze { background: #e4ecfa; }
 .airline-mark svg { width: 17px; height: 17px; }
 .route-text { display: inline-flex; gap: 6px; align-items: center; font: 700 12px var(--mono); }
 .route-text svg { width: 13px; height: 13px; color: #78907e; }
@@ -258,6 +258,14 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 .market-sources { display: flex; gap: 4px; padding: 0 17px 11px; }
 .market-sources button { background: #f2f5ef; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; font-weight: 700; padding: 6px 9px; color: var(--muted); }
 .market-sources button[aria-pressed=true] { background: #e5f2d7; border-color: #9bb987; color: var(--green); }
+.airline-filter { flex-wrap: wrap; margin-top: -4px; }
+.airline-filter:empty { display: none; }
+.airline-filter button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 3px; }
+.airline-filter button.all { padding-left: 9px; }
+.airline-filter .airline-mark { width: 20px; height: 20px; border-radius: 5px; }
+.airline-filter .airline-mark svg { width: 12px; height: 12px; }
+.airline-filter .airline-mark.chain-airline { font-size: 8px; }
+.airline-filter small { font-weight: 600; opacity: .7; }
 .quote-status { color: var(--muted); font-size: 11px; margin: 8px 16px 0; line-height: 1.4; }
 .estimate-time { display: block; font: 10px var(--mono); color: var(--muted); margin-top: 5px; }
 

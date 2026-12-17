@@ -30,9 +30,13 @@ const symbol = () => view.config?.token?.symbol ?? "USDCx";
 const money = (micro, digits = 2) => fromMicro(micro, digits) + " " + symbol();
 const newField = () => randomField(crypto.getRandomValues(new Uint8Array(30)));
 
+// The board's airline filter (an IATA code, or null for every airline), kept across visits.
+function savedAirline() {
+  try { return localStorage.getItem("runway-airline") || null; } catch { return null; }
+}
 const view = {
   base: null, nodeBase: null, config: null, status: "connecting",
-  kind: "A", flights: [], allFlights: [], selected: null, market: null,
+  kind: "A", flights: [], allFlights: [], selected: null, market: null, airline: savedAirline(),
   tab: "buy", side: SIDE_YES, shares: [], positions: [], busy: "", note: "",
 };
 
@@ -359,7 +363,8 @@ function delayText(flight) {
 
 // Every listed market with its flight, soonest flight first, delay before carousel before gate.
 function boardRows() {
-  return view.flights.flatMap((flight) => listed(flight).map((row) => ({flight, row})))
+  return view.flights.filter((flight) => !view.airline || flight.airline === view.airline)
+    .flatMap((flight) => listed(flight).map((row) => ({flight, row})))
     .sort((a, b) => a.flight.scheduled_time - b.flight.scheduled_time || a.row.kind - b.row.kind || a.row.param - b.row.param);
 }
 
@@ -391,12 +396,31 @@ function renderBoard() {
       <td><span class="route-text">${esc(flight.route)}</span></td>
       <td><span class="delay-pip ${flight.delay_minutes !== null && flight.delay_minutes <= 5 ? "good" : ""}">${esc(delayText(flight))}</span><small class="estimate-time">${localTime.format(when * 1000)}</small></td>
       <td>${marketCell(flight, row)}</td></tr>`;
-  }).join("") || `<tr><td colspan="4" class="no-flights">${view.status === "ready" ? "No on-chain markets for this flight direction." : esc(status)}</td></tr>`;
+  }).join("") || `<tr><td colspan="4" class="no-flights">${view.status !== "ready" ? esc(status) : view.airline ?
+    `No ${esc(airlineNames[view.airline] ?? view.airline)} markets for this flight direction.` : "No on-chain markets for this flight direction."}</td></tr>`;
   if (markup !== boardMarkup) {
     $("#chain-board").innerHTML = markup;
     boardMarkup = markup;
   }
   for (const button of document.querySelectorAll("[data-chain-kind]")) button.setAttribute("aria-pressed", String(button.dataset.chainKind === view.kind));
+  renderAirlines();
+}
+
+// One chip per airline with markets on the board (and the chosen one, even with none now).
+let airlineMarkup;
+function renderAirlines() {
+  const counts = new Map();
+  for (const flight of view.flights) counts.set(flight.airline, (counts.get(flight.airline) ?? 0) + listed(flight).length);
+  if (view.airline && !counts.has(view.airline)) counts.set(view.airline, 0);
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  const airlines = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const chip = (code, label, count, extra = "") => `<button type="button" class="${extra}" data-chain-airline="${esc(code)}" aria-pressed="${(view.airline ?? "") === code}" title="${esc(label)}">${extra ? "" : airlineMark(code)}${esc(extra ? label : code)} <small>${count}</small></button>`;
+  const markup = counts.size < 2 && !view.airline ? "" :
+    chip("", "All", total, "all") + airlines.map(([code, count]) => chip(code, airlineNames[code] ?? code, count)).join("");
+  if (markup !== airlineMarkup) {
+    $("#chain-airlines").innerHTML = markup;
+    airlineMarkup = markup;
+  }
 }
 
 function renderTicket() {
@@ -526,6 +550,16 @@ for (const button of document.querySelectorAll("[data-chain-kind]")) button.addE
   view.kind = button.dataset.chainKind;
   view.selected = null;
   loadFlights();
+});
+$("#chain-airlines").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-chain-airline]");
+  if (!button) return;
+  view.airline = button.dataset.chainAirline || null;
+  try {
+    if (view.airline) localStorage.setItem("runway-airline", view.airline);
+    else localStorage.removeItem("runway-airline");
+  } catch {}
+  render();
 });
 $("#chain-board").addEventListener("click", (event) => {
   const row = event.target.closest("[data-chain-row]");
