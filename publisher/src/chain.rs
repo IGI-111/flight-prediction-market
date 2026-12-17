@@ -18,10 +18,21 @@ use crate::{config::Secret, signer::Net};
 pub trait Chain: Send + Sync {
     async fn height(&self) -> Result<u32>;
     async fn block_timestamp(&self, height: u32) -> Result<i64>;
-    /// A mapping value as Aleo plaintext, or None when the key is absent.
+    /// A mapping value of the feed program (flights, results, details) as Aleo plaintext, or
+    /// None when the key is absent.
     async fn mapping(&self, mapping: &str, key: &str) -> Result<Option<String>>;
-    /// Executes `function` with literal `inputs` from the fee-payer account; returns the tx id.
+    /// Executes `function` of the feed program with literal `inputs` from the fee-payer
+    /// account; returns the tx id.
     async fn execute(&self, function: &str, inputs: &[String]) -> Result<String>;
+    /// `mapping` in the program the markets live in. That program reads the feed program's
+    /// flights and results; by default they are the same program.
+    async fn market_mapping(&self, mapping: &str, key: &str) -> Result<Option<String>> {
+        self.mapping(mapping, key).await
+    }
+    /// `execute` in the program the markets live in.
+    async fn execute_market(&self, function: &str, inputs: &[String]) -> Result<String> {
+        self.execute(function, inputs).await
+    }
 }
 
 pub struct AleoChain {
@@ -30,6 +41,7 @@ pub struct AleoChain {
     endpoint: String,
     network: String,
     program_id: String,
+    market_program_id: String,
     devnet: bool,
     leo_bin: PathBuf,
     /// None on a read-only mirror, which never submits.
@@ -37,8 +49,18 @@ pub struct AleoChain {
 }
 
 impl AleoChain {
-    pub fn new(http: reqwest::Client, endpoint: &str, network: &str, program_id: &str, devnet: bool, leo_bin: PathBuf, fee_payer_key: Option<Secret>) -> Self {
-        Self { http, endpoint: endpoint.trim_end_matches('/').to_string(), network: network.to_string(), program_id: program_id.to_string(), devnet, leo_bin, fee_payer_key }
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(http: reqwest::Client, endpoint: &str, network: &str, program_id: &str, market_program_id: &str, devnet: bool, leo_bin: PathBuf, fee_payer_key: Option<Secret>) -> Self {
+        Self {
+            http,
+            endpoint: endpoint.trim_end_matches('/').to_string(),
+            network: network.to_string(),
+            program_id: program_id.to_string(),
+            market_program_id: market_program_id.to_string(),
+            devnet,
+            leo_bin,
+            fee_payer_key,
+        }
     }
 
     fn url(&self, path: &str) -> String {
@@ -73,11 +95,29 @@ impl Chain for AleoChain {
     }
 
     async fn mapping(&self, mapping: &str, key: &str) -> Result<Option<String>> {
-        let v: Option<String> = self.get_json(&format!("program/{}/mapping/{mapping}/{key}", self.program_id)).await?;
-        Ok(v)
+        self.mapping_in(&self.program_id, mapping, key).await
     }
 
     async fn execute(&self, function: &str, inputs: &[String]) -> Result<String> {
+        self.execute_in(&self.program_id, function, inputs).await
+    }
+
+    async fn market_mapping(&self, mapping: &str, key: &str) -> Result<Option<String>> {
+        self.mapping_in(&self.market_program_id, mapping, key).await
+    }
+
+    async fn execute_market(&self, function: &str, inputs: &[String]) -> Result<String> {
+        self.execute_in(&self.market_program_id, function, inputs).await
+    }
+}
+
+impl AleoChain {
+    async fn mapping_in(&self, program: &str, mapping: &str, key: &str) -> Result<Option<String>> {
+        let v: Option<String> = self.get_json(&format!("program/{program}/mapping/{mapping}/{key}")).await?;
+        Ok(v)
+    }
+
+    async fn execute_in(&self, program: &str, function: &str, inputs: &[String]) -> Result<String> {
         let Some(fee_payer_key) = &self.fee_payer_key else {
             bail!("read-only mirror: no key to submit {function}");
         };
@@ -85,7 +125,7 @@ impl Chain for AleoChain {
         let out = dir.join("execute.json");
         let mut cmd = Command::new(&self.leo_bin);
         cmd.arg("execute")
-            .arg(format!("{}::{function}", self.program_id))
+            .arg(format!("{program}::{function}"))
             .args(inputs)
             .args(["--broadcast", "-y", "--network", &self.network, "--endpoint", &self.endpoint])
             .arg(format!("--json-output={}", out.display()))

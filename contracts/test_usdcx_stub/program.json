@@ -1,0 +1,9 @@
+{
+  "program": "test_usdcx_stablecoin.aleo",
+  "version": "0.1.0",
+  "description": "Local stand-in for testnet USDCx, for leo test and devnode scripts only",
+  "license": "MIT",
+  "leo": "4.5.0",
+  "dependencies": null,
+  "dev_dependencies": null
+}

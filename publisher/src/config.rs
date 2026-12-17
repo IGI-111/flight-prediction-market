@@ -57,8 +57,21 @@ pub struct Config {
     /// Set for a local `leo devnode`/devnet.
     #[arg(long, env = "ALEO_DEVNET", default_value_t = false)]
     pub aleo_devnet: bool,
+    /// The verifier feed: flight registrations, results and gate/carousel details.
     #[arg(long, env = "PROGRAM_ID", default_value = "flight_markets.aleo")]
     pub program_id: String,
+    /// Where the markets live. It reads the feed from PROGRAM_ID; the publisher mirrors and
+    /// settles its markets.
+    #[arg(long, env = "MARKET_PROGRAM_ID", default_value = "flight_markets_usdcx.aleo")]
+    pub market_program_id: String,
+    /// The token the markets are paid in, and the freeze list its private transfers prove
+    /// they are not on (for the wallet).
+    #[arg(long, env = "MARKET_TOKEN_PROGRAM", default_value = "test_usdcx_stablecoin.aleo")]
+    pub market_token_program: String,
+    #[arg(long, env = "MARKET_TOKEN_FREEZELIST", default_value = "test_usdcx_freezelist.aleo")]
+    pub market_token_freezelist: String,
+    #[arg(long, env = "MARKET_TOKEN_SYMBOL", default_value = "USDCx")]
+    pub market_token_symbol: String,
     #[arg(long, env = "LEO_BIN", default_value = "leo")]
     pub leo_bin: PathBuf,
     /// Explorer link prefix for transactions in the UI, e.g. `https://testnet.explorer.provable.com/transaction/`.

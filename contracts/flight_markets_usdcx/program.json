@@ -1,0 +1,22 @@
+{
+  "program": "flight_markets_usdcx.aleo",
+  "version": "0.1.0",
+  "description": "Flight markets paid in testnet USDCx; reads the flight_markets.aleo verifier feed",
+  "license": "MIT",
+  "leo": "4.5.0",
+  "dependencies": [
+    {
+      "name": "flight_markets.aleo",
+      "location": "network",
+      "path": null,
+      "edition": null
+    },
+    {
+      "name": "test_usdcx_stablecoin.aleo",
+      "location": "network",
+      "path": null,
+      "edition": null
+    }
+  ],
+  "dev_dependencies": null
+}

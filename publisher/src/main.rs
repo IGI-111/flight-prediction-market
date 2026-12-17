@@ -79,6 +79,7 @@ async fn serve(cfg: Config) -> Result<()> {
         &cfg.aleo_endpoint,
         &cfg.aleo_network,
         &cfg.program_id,
+        &cfg.market_program_id,
         cfg.aleo_devnet,
         cfg.leo_bin.clone(),
         cfg.fee_payer(),
@@ -86,8 +87,11 @@ async fn serve(cfg: Config) -> Result<()> {
     let bind = cfg.bind;
     let poll = Duration::from_secs(cfg.feed_poll_secs.max(30));
     match &signer {
-        Some(signer) => tracing::info!(verifier = %signer.address(), program = %cfg.program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting publisher"),
-        None => tracing::info!(program = %cfg.program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting read-only mirror (no VERIFIER_PRIVATE_KEY): nothing is signed or submitted"),
+        Some(signer) => tracing::info!(verifier = %signer.address(), program = %cfg.program_id, markets = %cfg.market_program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting publisher"),
+        None => tracing::info!(program = %cfg.program_id, markets = %cfg.market_program_id, endpoint = %cfg.aleo_endpoint, %bind, "starting read-only mirror (no VERIFIER_PRIVATE_KEY): nothing is signed or submitted"),
+    }
+    if db::follow_markets(&pool, &cfg.market_program_id).await? {
+        tracing::info!(markets = %cfg.market_program_id, "market program changed: mirroring its markets from scratch");
     }
     let (app, rx) = App::new(cfg, pool, chain, signer, http);
 
@@ -110,6 +114,9 @@ async fn serve(cfg: Config) -> Result<()> {
         loop {
             if let Err(e) = markets.refresh_markets().await {
                 tracing::debug!(error = %e, "market refresh failed");
+            }
+            if let Err(e) = markets.settle_pending().await {
+                tracing::warn!(error = %format!("{e:#}"), "settle retry failed");
             }
             tokio::time::sleep(Duration::from_secs(15)).await;
         }

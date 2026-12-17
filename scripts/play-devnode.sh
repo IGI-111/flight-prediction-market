@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# A local playground for Runway: a `leo devnode` with flight_markets.aleo deployed,
-# the publisher (which serves the Runway page), the market maker and the dev wallet, all left running so you
-# can trade from the browser. Every trade is a real transaction on the devnode, signed by the
-# dev wallet through `leo execute`.
+# A local playground for Runway: a `leo devnode` with the verifier feed (flight_markets.aleo),
+# the USDCx markets (flight_markets_usdcx.aleo) and a stand-in for testnet USDCx
+# (contracts/test_usdcx_stub) deployed, the publisher (which serves the Runway page), the
+# market maker and the dev wallet, all left running so you can trade from the browser. Every
+# trade is a real transaction on the devnode, signed by the dev wallet through `leo execute`.
 #
 # Run from the repo root inside the nix shell:
 #   scripts/play-devnode.sh              # demo flights you control (see below)
@@ -26,12 +27,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/.play"
+# Leo loads the first .env above its working directory and prints every value in it (a
+# deploy key in the repo root would end up in the logs). Run it in $WORK, next to an empty one.
+# `exec` keeps $! of a background `leo devnode start` pointing at leo itself.
+leo() { (cd "$WORK" && exec leo "$@"); }
 ENDPOINT=http://127.0.0.1:3030
 API_PORT="${PLAY_API_PORT:-4181}"   # not 4190: fetch() refuses that port
 API="http://127.0.0.1:$API_PORT"
 FEED_PORT="${PLAY_FEED_PORT:-8766}"
 BLOCK_SECS="${PLAY_BLOCK_SECS:-2}"
-PROGRAM=flight_markets.aleo
+FEED_PROGRAM=flight_markets.aleo
+PROGRAM=flight_markets_usdcx.aleo
+TOKEN=test_usdcx_stablecoin.aleo
 
 # Devnode genesis key (funded; NEVER use outside a local devnode) and throwaway test keys.
 # The genesis account deploys and runs the maker, the verifier pays the publisher's fees and
@@ -42,8 +49,7 @@ VERIFIER_PK=APrivateKey1zkp6aZoQuQH3JYaJ4x69xy6e5aZGuRKHTUmcsccVucTaKuA
 VERIFIER=aleo1txgqtngdpak0grxl359gt52ng73axuhm0kjsvdsz4mf55dh8rcrsrl7p33
 PLAYER_PK=APrivateKey1zkp3a919ozvmNkYssPj9HEJ8MjUhH4Cgd4ueSdapEh7nfaJ
 PLAYER=aleo1pq4p3a5xfqsr2ak8qp5m3e522g8mcry6gj72jut6qc0y0hmaz59qsk7e8z
-PLAYER_PUBLIC=1000    # credits
-PLAYER_PRIVATE=200    # of those, moved into a private record for "pay privately"
+PLAYER_PUBLIC=1000    # USDCx, and as many credits for fees
 
 FEED="$WORK/feed/flights"
 
@@ -51,17 +57,19 @@ upper() { echo "$1" | tr a-z A-Z; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die() { echo "error: $*" >&2; exit 1; }
 q() { curl -sf "$ENDPOINT/testnet/$1"; }
-mapping() { q "program/$PROGRAM/mapping/$1/$2"; }
+mapping() { q "program/$FEED_PROGRAM/mapping/$1/$2"; }
 height() { q block/height/latest; }
 wait_for() { # description, command...
   local what=$1; shift
   for _ in $(seq 1 150); do if "$@" >/dev/null 2>&1; then return 0; fi; sleep 2; done
   die "timed out: $what"
 }
-leo_exec() { # key function args...
+# The market program, built against the local feed program and the USDCx stand-in.
+PROJECT="$WORK/markets"
+leo_exec() { # key program::function args...
   local key=$1; shift
   PRIVATE_KEY=$key leo execute "$@" --broadcast --devnet -y --endpoint "$ENDPOINT" --network testnet \
-    --path "$ROOT/contracts/flight_markets" >>"$WORK/leo.log" 2>&1 || { tail -30 "$WORK/leo.log"; die "leo execute $1 failed"; }
+    --path "$PROJECT" >>"$WORK/leo.log" 2>&1 || { tail -30 "$WORK/leo.log"; die "leo execute $1 failed"; }
 }
 # The devnode runs with manual block creation and every block comes from here, one caller at
 # a time: two blocks made at once make the devnode reject a transaction ("not the direct
@@ -173,7 +181,7 @@ for port in 3030 "$API_PORT" 4174 $($LIVE || echo "$FEED_PORT"); do
   ! curl -s -o /dev/null "http://127.0.0.1:$port" || die "port $port is already in use (another playground or publisher?)"
 done
 
-rm -rf "$WORK"; mkdir -p "$WORK/feed"
+rm -rf "$WORK"; mkdir -p "$WORK/feed"; : >"$WORK/.env"
 pids=()
 cleanup() { trap - EXIT INT TERM; for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null; rmdir "$WORK/mine.lock" 2>/dev/null; echo; echo "stopped; logs in $WORK"; }
 trap cleanup EXIT INT TERM
@@ -186,15 +194,26 @@ mine 30
 # A block every BLOCK_SECS: the publisher turns flight times into heights at that pace.
 ( while sleep "$BLOCK_SECS"; do mine 1; done ) & pids+=($!)
 
-step "deploy $PROGRAM and init (verifier $VERIFIER)"
-( cd "$ROOT/contracts/flight_markets" && PRIVATE_KEY=$DEV_PK leo deploy --broadcast --devnet -y --skip-deploy-certificate \
-    --endpoint "$ENDPOINT" --network testnet >>"$WORK/leo.log" 2>&1 ) || { tail -30 "$WORK/leo.log"; die "deploy failed"; }
-leo_exec "$DEV_PK" init "$VERIFIER" "$DEV_ADDR"
+step "deploy $TOKEN (stand-in), $FEED_PROGRAM and $PROGRAM; init (verifier $VERIFIER)"
+mkdir -p "$PROJECT/src"
+cp "$ROOT/contracts/flight_markets_usdcx/src/main.leo" "$PROJECT/src/"
+cat >"$PROJECT/program.json" <<JSON
+{ "program": "$PROGRAM", "version": "0.1.0", "description": "", "license": "MIT", "leo": "4.5.0",
+  "dependencies": [
+    { "name": "$FEED_PROGRAM", "location": "local", "path": "$ROOT/contracts/flight_markets", "edition": null },
+    { "name": "$TOKEN", "location": "local", "path": "$ROOT/contracts/test_usdcx_stub", "edition": null }
+  ], "dev_dependencies": null }
+JSON
+PRIVATE_KEY=$DEV_PK leo deploy --path "$PROJECT" --broadcast --devnet -y --skip-deploy-certificate \
+    --endpoint "$ENDPOINT" --network testnet >>"$WORK/leo.log" 2>&1 || { tail -30 "$WORK/leo.log"; die "deploy failed"; }
+leo_exec "$DEV_PK" "$FEED_PROGRAM::init" "$VERIFIER" "$DEV_ADDR"
 mapping config 0u8 | grep -q "$VERIFIER" || die "init did not store the verifier"
 
-step "fund the publisher's fee payer and the player"
+step "fund the publisher's fee payer, the player and the maker"
 leo_exec "$DEV_PK" credits.aleo::transfer_public "$VERIFIER" 100000000u64
 leo_exec "$DEV_PK" credits.aleo::transfer_public "$PLAYER" "$(( PLAYER_PUBLIC * 1000000 ))u64"
+leo_exec "$DEV_PK" "$TOKEN::mint_public" "$PLAYER" "$(( PLAYER_PUBLIC * 1000000 ))u128"
+leo_exec "$DEV_PK" "$TOKEN::mint_public" "$DEV_ADDR" 1000000000u128
 
 if $LIVE; then
   FEED_URL=https://flymsy.com/wp-json/flight-status/flights; POLL=120
@@ -208,7 +227,7 @@ fi
 step "publisher on $API"
 ( cd "$ROOT/publisher" && cargo build -q )
 VERIFIER_PRIVATE_KEY=$VERIFIER_PK FEE_PAYER_PRIVATE_KEY=$VERIFIER_PK ALEO_NETWORK=testnet ALEO_ENDPOINT=$ENDPOINT ALEO_DEVNET=true \
-  PROGRAM_ID=$PROGRAM FEED_URL="$FEED_URL" FEED_POLL_SECS=$POLL BLOCK_SECS=$BLOCK_SECS BIND="127.0.0.1:$API_PORT" \
+  PROGRAM_ID=$FEED_PROGRAM MARKET_PROGRAM_ID=$PROGRAM MARKET_TOKEN_PROGRAM=$TOKEN FEED_URL="$FEED_URL" FEED_POLL_SECS=$POLL BLOCK_SECS=$BLOCK_SECS BIND="127.0.0.1:$API_PORT" \
   DATABASE_URL="sqlite://$WORK/publisher.db" STATIC_DIR="$ROOT" AUTO_SETTLE=true RUST_LOG=info \
   "$ROOT/publisher/target/debug/publisher" serve >"$WORK/publisher.log" 2>&1 & pids+=($!)
 wait_for "publisher" curl -sf "$API/health"
@@ -217,10 +236,6 @@ step "dev wallet for the player $PLAYER"
 DEV_WALLET_PRIVATE_KEY=$PLAYER_PK DEV_WALLET_ADDRESS=$PLAYER ALEO_ENDPOINT=$ENDPOINT \
   node "$ROOT/scripts/dev-wallet.mjs" >"$WORK/wallet.log" 2>&1 & pids+=($!)
 wait_for "dev wallet" curl -sf http://127.0.0.1:4174/address
-# Through the wallet, so it holds the resulting private record for private payments.
-curl -sf -X POST http://127.0.0.1:4174/execute -H 'content-type: application/json' \
-  -d "{\"program\":\"credits.aleo\",\"function\":\"transfer_public_to_private\",\"inputs\":[\"$PLAYER\",\"$(( PLAYER_PRIVATE * 1000000 ))u64\"]}" >/dev/null \
-  || echo "could not make the private credits record; private payments are unavailable (see $WORK/wallet.log)"
 
 step "market maker"
 MAKER_PRIVATE_KEY=$DEV_PK PUBLISHER_URL=$API MAKER_STATE="$WORK/maker-state.json" MAKER_POLL_SECS=20 \
@@ -230,7 +245,7 @@ cat <<EOF
 
 $(printf '\033[32m')Playground ready$(printf '\033[0m')   $API/?wallet=dev
 
-  player   $PLAYER  ($PLAYER_PUBLIC credits, $PLAYER_PRIVATE of them private)
+  player   $PLAYER  ($PLAYER_PUBLIC USDCx and $PLAYER_PUBLIC credits, public; the dev wallet pays publicly)
   chain    $ENDPOINT, a block every ${BLOCK_SECS}s
   logs     $WORK/{devnode,leo,publisher,maker,wallet}.log
 

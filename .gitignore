@@ -11,6 +11,7 @@ target/
 *.db-wal
 contracts/**/build/
 contracts/**/outputs/
+contracts/**/leo.lock
 .e2e/
 .maker-state.json
 .play/

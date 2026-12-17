@@ -1,11 +1,11 @@
 # Publisher service
 
-This Rust service is the trusted verifier for `flight_markets.aleo`. It:
+This Rust service is the trusted verifier for `flight_markets.aleo` (`PROGRAM_ID`), and mirrors the markets of `flight_markets_usdcx.aleo` (`MARKET_PROGRAM_ID`), which settle on its flights. It:
 
 1. **Polls** the MSY flight-status feed (`FEED_URL`, every 2 min) and mirrors every row into SQLite. This feeds the UI board, so viewers never hit the feed.
 2. **Registers** flights on request (`POST /flights/register {canonical_id}`). It signs a `FlightRegistration` and submits `register_flight`. Calls are idempotent: one signature and one transaction per flight.
 3. **Resolves** registered flights. When the feed shows `Arrived` / `Departed` / `Cancel…` / `Divert…`, it stores the exact feed bytes as evidence and signs a `FlightResult`. The result is **inserted before submission** (its primary key means a flight is never signed twice), then submitted with `resolve_flight` once `close_height` has passed. Retries resubmit the same payload.
-4. **Auto-settles** open markets once a result is on-chain (`settle_market` can be called by anyone; this is a convenience).
+4. **Auto-settles** open markets of `MARKET_PROGRAM_ID` once a result is on-chain (`settle_market` can be called by anyone; this is a convenience). The market mirror follows that program only, and starts over when it changes.
 5. **Serves** the Runway UI, the JSON API, and a cached adsb.lol proxy.
 
 Formats (`flight_key`, `evidence_hash`, struct layout, outcome rule) are defined in `docs/00-overview.md`. `docs/02-publisher-service-spec.md` is the original AeroAPI design. Its rationale still applies, but the data source and stack changed.
@@ -36,13 +36,13 @@ cargo run -- sign '{ a: 1u8 }'           # debug: sign an Aleo value with the ve
 
 | Route | Returns |
 |---|---|
-| `GET /api/flights?kind=A\|D` | board rows, each with status, delay, registration state, result and markets |
+| `GET /api/flights?kind=A\|D` | board rows, each with status, delay, gate, baggage carousel (`bags`), the baseline gate, registration state, result and markets (with `kind` and `param`) |
 | `GET /api/flights/:flight_key` | one flight |
 | `GET /api/flights/:flight_key/evidence` | signed result, signature, and the raw feed snapshot it came from |
 | `POST /flights/register` (also `/api/flights/register`) | `{canonical_id}` → 202 while registering, 200 once confirmed. Rate-limited per IP |
 | `GET /api/markets`, `GET /api/markets/:id` | market mirror (`:id` reads through to the chain) |
 | `GET /api/account/:address` | play balance and positions (position keys are derived like the contract's `BHP256::hash_to_field`) |
-| `GET /api/config` | program id, network, verifier address, `read_only`, trust statement |
+| `GET /api/config` | program id, network, verifier address, `read_only`, market kinds, trust statement |
 | `GET /api/arrivals` | adsb.lol aircraft around MSY, cached 3 min |
 | `GET /health` | chain height, last feed poll |
 

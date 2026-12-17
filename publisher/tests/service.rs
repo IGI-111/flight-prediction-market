@@ -32,6 +32,8 @@ struct MockChain {
     calls: Mutex<Vec<(String, Vec<String>)>>,
     /// Number of upcoming execute calls that "broadcast" but never land on-chain.
     drop_next: AtomicUsize,
+    /// Number of upcoming settle_market calls the chain rejects.
+    fail_settles: AtomicUsize,
 }
 
 impl MockChain {
@@ -53,6 +55,17 @@ impl Chain for MockChain {
     }
     async fn execute(&self, function: &str, inputs: &[String]) -> Result<String> {
         self.calls.lock().unwrap().push((function.to_string(), inputs.to_vec()));
+        if function == "settle_market" {
+            if self.fail_settles.load(Ordering::SeqCst) > 0 {
+                self.fail_settles.fetch_sub(1, Ordering::SeqCst);
+                bail!("settle_market rejected");
+            }
+            let mut m = self.mappings.lock().unwrap();
+            let key = ("markets".to_string(), inputs[0].clone());
+            let Some(market) = m.get(&key).cloned() else { bail!("no market {}", inputs[0]) };
+            m.insert(key, market.replace("state: 0u8", "state: 2u8"));
+            return Ok(format!("at1settle{}", inputs[0]));
+        }
         if self.drop_next.load(Ordering::SeqCst) > 0 {
             self.drop_next.fetch_sub(1, Ordering::SeqCst);
             return Ok(format!("at1dropped{}", self.calls.lock().unwrap().len()));
@@ -66,6 +79,8 @@ impl Chain for MockChain {
         let mapping = match function {
             "register_flight" => "flights",
             "resolve_flight" => "results",
+            "register_baseline" => "baselines",
+            "resolve_details" => "details",
             other => bail!("unexpected {other}"),
         };
         let mut m = self.mappings.lock().unwrap();
@@ -103,9 +118,13 @@ fn feed(sched: i64, actual: i64, remarks: &str) -> Vec<u8> {
 }
 
 async fn start(db_url: &str, chain: Arc<MockChain>) -> Arc<App> {
+    start_with(config(db_url), db_url, chain).await
+}
+
+async fn start_with(cfg: Config, db_url: &str, chain: Arc<MockChain>) -> Arc<App> {
     let pool = db::connect(db_url).await.unwrap();
     let signer = Signer::from_private_key(VERIFIER_PK).unwrap();
-    let (mut app, rx) = App::new(config(db_url), pool, chain, Some(signer), reqwest::Client::new());
+    let (mut app, rx) = App::new(cfg, pool, chain, Some(signer), reqwest::Client::new());
     {
         let a = Arc::get_mut(&mut app).unwrap();
         a.confirm_timeout = Duration::from_millis(300);
@@ -259,4 +278,107 @@ async fn read_only_mirror_never_signs() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(db::result(&app.pool, &key).await.unwrap().is_none());
     assert!(chain.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn settles_markets_left_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_url = format!("sqlite://{}", dir.path().join("t.db").display());
+    let chain = Arc::new(MockChain::default());
+    chain.height.store(1000, Ordering::SeqCst);
+    let cfg = Wrap::parse_from(["test", "--verifier-private-key", VERIFIER_PK, "--database-url", &db_url]).cfg;
+    assert!(cfg.auto_settle);
+    let app = start_with(cfg, &db_url, chain.clone()).await;
+
+    let sched = (now() / 60) * 60 + 3 * 3600;
+    let canonical = format!("MSY:A:DL100:{}", Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d"));
+    app.ingest_body(&feed(sched, sched, "On Time"), now()).await.unwrap();
+    let key = app.register(&canonical).await.unwrap().flight_key;
+    eventually("registration confirmed", || async { db::flight(&app.pool, &key).await.unwrap().unwrap().reg_status.as_deref() == Some("confirmed") }).await;
+
+    // One open market on that flight.
+    let creator = Signer::from_private_key(VERIFIER_PK).unwrap().address();
+    {
+        let mut m = chain.mappings.lock().unwrap();
+        m.insert(("market_count".into(), "0u8".into()), "1u64".into());
+        m.insert(("markets".into(), "0u64".into()), format!(
+            "{{ flight_key: {key}field, threshold_minutes: 30u32, yes_pool: 5u64, no_pool: 5u64, state: 0u8, creator: {creator}, lp_supply: 5u64, collateral: 5u64 }}"
+        ));
+    }
+    app.refresh_markets().await.unwrap();
+
+    // It lands early and the settle right after the result is rejected, as on testnet before
+    // the contract fix (or it is lost to a restart).
+    chain.fail_settles.store(1, Ordering::SeqCst);
+    let close = db::flight(&app.pool, &key).await.unwrap().unwrap().close_height.unwrap();
+    chain.height.store(close as u32 + 1, Ordering::SeqCst);
+    app.ingest_body(&feed(sched, sched - 600, "Arrived"), now()).await.unwrap();
+    eventually("first settle tried", || async { chain.calls("settle_market").len() == 1 }).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(db::market(&app.pool, 0).await.unwrap().unwrap().state, 0);
+
+    // The periodic pass settles it, then leaves it alone.
+    app.settle_pending().await.unwrap();
+    eventually("market settled", || async { db::market(&app.pool, 0).await.unwrap().unwrap().state == 2 }).await;
+    app.settle_pending().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(chain.calls("settle_market").len(), 2);
+}
+
+/// A one-row feed body for UA200 (kind "A" or "D") at `gate`, with baggage carousel `bags`.
+fn feed_row(kind: &str, gate: &str, bags: &str, sched: i64, actual: i64, remarks: &str) -> Vec<u8> {
+    let date = Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d").to_string();
+    serde_json::to_vec(&serde_json::json!([{
+        "id": "2", "type1": kind, "type2": "D", "airline": "UA", "flight_number": "200", "city": "Houston-IAH",
+        "date": date, "scheduled_time": local(sched), "actual_time": local(actual), "gate": gate,
+        "remarks": remarks, "bags": bags, "updated_at": local(now())
+    }]))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn gate_change_market_gets_baseline_and_final_details() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_url = format!("sqlite://{}", dir.path().join("t.db").display());
+    let chain = Arc::new(MockChain::default());
+    chain.height.store(1000, Ordering::SeqCst);
+    let cfg = Wrap::parse_from(["test", "--verifier-private-key", VERIFIER_PK, "--database-url", &db_url]).cfg;
+    let app = start_with(cfg, &db_url, chain.clone()).await;
+
+    // A departure at gate B5 is registered: the baseline gate goes on-chain with it.
+    let sched = (now() / 60) * 60 + 3 * 3600;
+    let canonical = format!("MSY:D:UA200:{}", Chicago.timestamp_opt(sched, 0).unwrap().format("%Y-%m-%d"));
+    app.ingest_body(&feed_row("D", "B5", "", sched, sched, "On Time"), now()).await.unwrap();
+    let key = app.register(&canonical).await.unwrap().flight_key;
+    eventually("baseline confirmed", || async {
+        db::details(&app.pool, &key, 1).await.unwrap().is_some_and(|d| d.tx_status == "confirmed")
+    })
+    .await;
+    assert_eq!(db::details(&app.pool, &key, 1).await.unwrap().unwrap().gate, 2005);
+    assert_eq!(chain.calls("register_baseline").len(), 1);
+
+    // Someone opens a gate-change market on it.
+    let creator = Signer::from_private_key(VERIFIER_PK).unwrap().address();
+    {
+        let mut m = chain.mappings.lock().unwrap();
+        m.insert(("market_count".into(), "0u8".into()), "1u64".into());
+        m.insert(("markets".into(), "0u64".into()), format!(
+            "{{ flight_key: {key}field, threshold_minutes: 0u32, yes_pool: 5u64, no_pool: 5u64, state: 0u8, creator: {creator}, lp_supply: 5u64, collateral: 5u64 }}"
+        ));
+        m.insert(("market_types".into(), "0u64".into()), "{ kind: 3u8, param: 0u32 }".into());
+    }
+    app.refresh_markets().await.unwrap();
+    let mirrored = db::market(&app.pool, 0).await.unwrap().unwrap();
+    assert_eq!((mirrored.kind, mirrored.param), (3, 0));
+
+    // It departs from gate B7: result, then the final details, then the settle.
+    let close = db::flight(&app.pool, &key).await.unwrap().unwrap().close_height.unwrap();
+    chain.height.store(close as u32 + 1, Ordering::SeqCst);
+    app.ingest_body(&feed_row("D", "B7", "", sched, sched + 300, "Departed"), now()).await.unwrap();
+    eventually("market settled", || async { db::market(&app.pool, 0).await.unwrap().unwrap().state != 0 }).await;
+    let fin = db::details(&app.pool, &key, 2).await.unwrap().unwrap();
+    assert_eq!((fin.gate, fin.tx_status.as_str()), (2007, "confirmed"));
+    let order: Vec<String> = chain.calls.lock().unwrap().iter().map(|(f, _)| f.clone()).collect();
+    let at = |name: &str| order.iter().position(|f| f == name).unwrap();
+    assert!(at("resolve_flight") < at("resolve_details") && at("resolve_details") < at("settle_market"), "{order:?}");
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {SETTLED_NO, SETTLED_YES, VOID, eligibleFlights, exitPlan, initialYesBps, member, readConfig} from "./market-maker.mjs";
+import {SETTLED_NO, SETTLED_YES, VOID, eligibleMarkets, exitPlan, expectedCarousel, initialYesBps, marketKey, member, readConfig} from "./market-maker.mjs";
+import {MARKET_CAROUSEL, MARKET_DELAY, MARKET_GATE} from "../runway-chain-math.mjs";
 
 test("opening price follows the delay estimate", () => {
   assert.equal(initialYesBps(null, 30), 1500);
@@ -11,9 +12,9 @@ test("opening price follows the delay estimate", () => {
   assert.equal(initialYesBps(-60, 30), 500);
 });
 
-test("eligible flights are upcoming, unopened and from the chosen airlines", () => {
+test("eligible markets are upcoming, unopened and from the chosen airlines", () => {
   const now = 1_000_000;
-  const flight = (over) => ({flight_key:"1", airline:"DL", status:"on_time", scheduled_time:now + 3 * 3600, reg_status:null, markets:[], ...over});
+  const flight = (over) => ({flight_key:"1", kind:1, airline:"DL", status:"on_time", scheduled_time:now + 3 * 3600, reg_status:null, markets:[], gate:"C8", bags:"", ...over});
   const flights = [
     flight({flight_key:"late", scheduled_time:now + 4 * 3600}),
     flight({flight_key:"soon", scheduled_time:now + 2 * 3600}),
@@ -25,8 +26,40 @@ test("eligible flights are upcoming, unopened and from the chosen airlines", () 
     flight({flight_key:"other-threshold", markets:[{threshold_minutes:60}], scheduled_time:now + 5 * 3600}),
     flight({flight_key:"failed", reg_status:"failed"}),
   ];
-  const picked = eligibleFlights(flights, {airlines:new Set(["DL"]), threshold:30, minLeadMin:45, known:new Set(["known"]), now});
-  assert.deepEqual(picked.map((item) => item.flight_key), ["soon", "late", "other-threshold"]);
+  const picked = eligibleMarkets(flights, {airlines:new Set(["DL"]), threshold:30, minLeadMin:45, known:new Set([marketKey("known", 1, 30)]), now});
+  assert.deepEqual(picked.map((item) => item.flight.flight_key), ["soon", "late", "other-threshold"]);
+  assert.ok(picked.every((item) => item.kind === MARKET_DELAY && item.param === 30));
+});
+
+test("carousel markets follow the feed, else the airline's usual carousel", () => {
+  const now = 1_000_000;
+  const flight = (over) => ({flight_key:"1", kind:1, airline:"DL", status:"on_time", scheduled_time:now + 3 * 3600, reg_status:null, markets:[], gate:"C8", bags:"", ...over});
+  const flights = [
+    flight({flight_key:"shown", bags:"4", scheduled_time:now + 2 * 3600}),
+    flight({flight_key:"guess", scheduled_time:now + 5 * 3600}),
+    flight({flight_key:"landed-dl", status:"arrived", bags:"1"}),
+    flight({flight_key:"landed-dl-2", status:"arrived", bags:"1"}),
+    flight({flight_key:"no-clue", airline:"UA"}),
+    flight({flight_key:"has-it", bags:"INT", markets:[{kind:2, param:10, threshold_minutes:0}]}),
+  ];
+  assert.deepEqual(expectedCarousel(flights[1], flights), {carousel:1, shown:false});
+  assert.deepEqual(expectedCarousel(flights[4], flights), {carousel:0, shown:false});
+  const picked = eligibleMarkets(flights, {airlines:new Set(["DL", "UA"]), threshold:30, markets:new Set(["carousel"]), minLeadMin:45, known:new Set(), now});
+  assert.deepEqual(picked.map((item) => [item.flight.flight_key, item.param, item.bps]), [["shown", 4, 8500], ["guess", 1, 6000]]);
+  assert.ok(picked.every((item) => item.kind === MARKET_CAROUSEL));
+});
+
+test("gate markets go on departures that show a gate", () => {
+  const now = 1_000_000;
+  const departure = (over) => ({flight_key:"d", kind:2, airline:"UA", status:"on_time", scheduled_time:now + 3 * 3600, reg_status:null, markets:[], gate:"B5", bags:"", ...over});
+  const flights = [
+    departure({flight_key:"gate"}),
+    departure({flight_key:"no-gate", gate:""}),
+    departure({flight_key:"has-it", markets:[{kind:3, param:0, threshold_minutes:0}]}),
+    {...departure({flight_key:"arrival"}), kind:1},
+  ];
+  const picked = eligibleMarkets(flights, {airlines:new Set(["UA"]), threshold:30, markets:new Set(["delay", "carousel", "gate"]), minLeadMin:45, known:new Set(), now});
+  assert.deepEqual(picked.map((item) => [item.flight.flight_key, item.kind, item.bps]), [["gate", MARKET_GATE, 1000], ["arrival", MARKET_DELAY, 1500]]);
 });
 
 test("exit plan pays pairs as credits and redeems the winning leftover", () => {
@@ -48,8 +81,11 @@ test("member reads struct and record plaintexts", () => {
 
 test("config has usable defaults", () => {
   const config = readConfig({MAKER_PRIVATE_KEY:"key", MAKER_AIRLINES:"dl, wn"});
-  assert.equal(config.liquidity, 25_000_000);
+  assert.equal(config.liquidity, 5_000_000, "5 USDCx per market");
+  assert.equal(readConfig({MAKER_LIQUIDITY:"7.5"}).liquidity, 7_500_000);
   assert.equal(config.threshold, 30);
   assert.deepEqual([...config.airlines], ["DL", "WN"]);
+  assert.deepEqual([...config.markets], ["delay", "carousel", "gate"]);
+  assert.deepEqual([...readConfig({MAKER_MARKETS:"Gate"}).markets], ["gate"]);
   assert.throws(() => readConfig({MAKER_MAX_OPEN:"many"}));
 });

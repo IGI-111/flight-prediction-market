@@ -136,6 +136,8 @@ struct FlightView {
     result: Option<ResultView>,
     markets: Vec<MarketRow>,
     reg_tx_url: Option<String>,
+    /// The gate signed when the flight was registered; gate-change markets compare against it.
+    baseline_gate: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -175,7 +177,11 @@ async fn view(app: &App, f: FlightRow) -> anyhow::Result<FlightView> {
         tx_status: r.tx_status,
     });
     let markets = db::markets_for(&app.pool, &f.flight_key).await?;
+    let baseline_gate = db::details(&app.pool, &f.flight_key, crate::encoding::STAGE_BASELINE as i64)
+        .await?
+        .and_then(|d| crate::encoding::gate_name(d.gate as u32));
     Ok(FlightView {
+        baseline_gate,
         route: if f.kind == 1 { format!("{} → MSY", f.city) } else { format!("MSY → {}", f.city) },
         delay_minutes: f.actual_time.map(|a| (a - f.scheduled_time).div_euclid(60)),
         status: status_of(&f),
@@ -199,7 +205,16 @@ async fn health(State(s): St) -> Json<serde_json::Value> {
 async fn config(State(s): St) -> Json<serde_json::Value> {
     let c = &s.app.cfg;
     Json(json!({
+        // The verifier feed (flights, results, details) and the program the markets live in.
         "program_id": c.program_id,
+        "market_program_id": c.market_program_id,
+        // What the markets are paid in: one share pays one base unit (10^-decimals) if it wins.
+        "token": {
+            "program": c.market_token_program,
+            "symbol": c.market_token_symbol,
+            "decimals": 6,
+            "freezelist": c.market_token_freezelist,
+        },
         "network": c.aleo_network,
         "endpoint": c.aleo_endpoint,
         "devnet": c.aleo_devnet,
@@ -207,6 +222,12 @@ async fn config(State(s): St) -> Json<serde_json::Value> {
         "read_only": s.app.read_only(),
         "explorer_tx_url": c.explorer_tx_url,
         "thresholds": [15, 30, 45, 60, 120, 180],
+        // kind 1: late by `param` minutes; 2: bags on carousel `param` (10 = INT); 3: gate change before departure.
+        "market_kinds": [
+            { "kind": 1, "name": "delay", "flights": "both", "params": [15, 30, 45, 60, 120, 180] },
+            { "kind": 2, "name": "carousel", "flights": "arrivals", "params": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+            { "kind": 3, "name": "gate_change", "flights": "departures", "params": [0] },
+        ],
         "close_buffer_min": c.close_buffer_min,
         "min_lead_min": c.min_lead_min,
         "trust": "One verifier key signs what the MSY airport flight-status feed reports. The contract checks the signature and computes outcomes on-chain; the raw feed snapshot behind every result is published as evidence.",
