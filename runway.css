@@ -343,6 +343,11 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 [data-carrier="american"] { --carrier-color: var(--radar-american); }
 [data-carrier="other"] { --carrier-color: var(--lime); }
 .map-legend .radar-other { background: var(--lime); }
+.map-legend .board { box-sizing: border-box; width: 8px; height: 8px; border: 1px solid #a6bbac; background: #243930; }
+.map-legend .background { background: #9fb3a466; }
+.map-pin.board-flight.selected { color: #16281b; background: var(--lime); border-color: #e0ff9b; box-shadow: 0 0 0 5px #c6fa5635; }
+.map-pin.ground { border-radius: 7px; }
+.map-pin.ground svg { transform: none; opacity: .8; }
 .map-pin.live-flight:not(.has-market):not(.selected) { width: 24px; height: 24px; }
 .map-pin.live-flight:not(.has-market):not(.selected) svg { width: 13px; height: 13px; }
 .map-pin.live-flight:not([data-carrier]):not(.selected) { color: #a6bbac; border-color: #86a69466; background: #243930d9; }

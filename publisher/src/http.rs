@@ -30,6 +30,15 @@ pub struct HttpState {
     pub app: Arc<App>,
     limiter: Mutex<HashMap<IpAddr, Vec<Instant>>>,
     adsb: AsyncMutex<AdsbCache>,
+    lookups: Mutex<HashMap<String, (Instant, serde_json::Value)>>,
+    lookup_gate: AsyncMutex<LookupGate>,
+}
+
+/// adsb.lol rate-limits callsign lookups: one at a time, a second apart, and a pause after a 429.
+#[derive(Default)]
+struct LookupGate {
+    last: Option<Instant>,
+    paused_until: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -53,7 +62,7 @@ const STATIC_FILES: &[(&str, &str)] = &[
 
 pub fn router(app: Arc<App>) -> Router {
     let static_dir = app.cfg.static_dir.clone();
-    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()) });
+    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()), lookups: Mutex::new(HashMap::new()), lookup_gate: AsyncMutex::new(LookupGate::default()) });
     let mut r = Router::new()
         .route("/health", get(health))
         .route("/api/config", get(config))
@@ -65,7 +74,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/markets", get(markets))
         .route("/api/markets/{id}", get(market))
         .route("/api/account/{address}", get(account))
-        .route("/api/arrivals", get(arrivals));
+        .route("/api/arrivals", get(arrivals))
+        .route("/api/aircraft", get(aircraft));
     // Revalidate on every load, so a browser never runs an old script against a new page.
     for (route, file) in STATIC_FILES {
         let file = ServeFile::new(static_dir.join(file));
@@ -347,19 +357,103 @@ async fn arrivals(State(s): St) -> Response {
         }
         Err(e) => {
             tracing::warn!(error = %e, "adsb.lol fetch failed");
-            cache.retry_at = Some(Instant::now() + Duration::from_secs(45));
+            // With nothing to show yet, try again on the page's next poll rather than backing off.
+            let backoff = if cache.snapshot.is_some() { 45 } else { 5 };
+            cache.retry_at = Some(Instant::now() + Duration::from_secs(backoff));
             stale(&cache)
         }
     }
 }
 
 async fn fetch_adsb(http: &reqwest::Client, url: &str) -> anyhow::Result<serde_json::Value> {
-    let payload: serde_json::Value = http.get(url).timeout(Duration::from_millis(8500)).send().await?.error_for_status()?.json().await?;
+    let payload: serde_json::Value = http.get(url).timeout(Duration::from_secs(20)).send().await?.error_for_status()?.json().await?;
     let ac = payload.get("ac").and_then(|a| a.as_array()).ok_or_else(|| anyhow::anyhow!("adsb.lol did not return aircraft"))?;
-    const KEEP: &[&str] = &["hex", "flight", "lon", "lat", "alt_baro", "dst", "dir", "track", "seen_pos", "baro_rate", "geom_rate"];
+    const KEEP: &[&str] = &["hex", "flight", "lon", "lat", "alt_baro", "dst", "dir", "track", "gs", "seen_pos", "baro_rate", "geom_rate"];
     let aircraft: Vec<serde_json::Value> = ac
         .iter()
         .map(|row| serde_json::Value::Object(KEEP.iter().filter_map(|k| row.get(*k).map(|v| (k.to_string(), v.clone()))).collect()))
         .collect();
     Ok(json!({ "aircraft": aircraft, "fetchedAt": chrono::Utc::now().timestamp_millis() }))
+}
+
+/// `DAL3146,EDV3146` → the callsigns, if there are 1 to 8 of 3 to 8 capitals and digits.
+fn parse_callsigns(raw: &str) -> Option<Vec<String>> {
+    let list: Vec<String> = raw.split(',').map(|c| c.trim().to_string()).collect();
+    let valid = |c: &String| (3..=8).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    (!list.is_empty() && list.len() <= 8 && list.iter().all(valid)).then_some(list)
+}
+
+#[derive(Deserialize)]
+struct AircraftQuery {
+    callsigns: String,
+}
+
+/// Aircraft flying under any of the given callsigns, wherever they are (adsb.lol, 30 s cache).
+async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
+    const TTL: Duration = Duration::from_secs(30);
+    let Some(list) = parse_callsigns(&q.callsigns) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "callsigns must be 1 to 8 of A-Z and 0-9, 3 to 8 long" }))).into_response();
+    };
+    let key = list.join(",");
+    let cached = |s: &HttpState| {
+        s.lookups.lock().unwrap().get(&key).filter(|(at, _)| at.elapsed() < TTL).map(|(_, v)| v.clone())
+    };
+    let ok = |v: serde_json::Value| ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response();
+    let busy = |secs: u64| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::CACHE_CONTROL, "no-store".to_string()), (header::RETRY_AFTER, secs.max(1).to_string())],
+            Json(json!({ "error": "Aircraft feed busy, retry shortly" })),
+        )
+            .into_response()
+    };
+    if let Some(v) = cached(&s) {
+        return ok(v);
+    }
+    let mut gate = s.lookup_gate.lock().await;
+    // Another request may have looked the same flight up while this one waited.
+    if let Some(v) = cached(&s) {
+        return ok(v);
+    }
+    if let Some(until) = gate.paused_until.filter(|t| Instant::now() < *t) {
+        return busy((until - Instant::now()).as_secs() + 1);
+    }
+    if let Some(last) = gate.last {
+        tokio::time::sleep(Duration::from_secs(1).saturating_sub(last.elapsed())).await;
+    }
+    gate.last = Some(Instant::now());
+    let url = format!("{}/{}", s.app.cfg.adsb_callsign_url.trim_end_matches('/'), key);
+    match fetch_adsb(&s.app.http, &url).await {
+        Ok(v) => {
+            let mut lookups = s.lookups.lock().unwrap();
+            lookups.retain(|_, (at, _)| at.elapsed() < TTL);
+            lookups.insert(key, (Instant::now(), v.clone()));
+            ok(v)
+        }
+        Err(e) => {
+            let limited = e.downcast_ref::<reqwest::Error>().and_then(|e| e.status()) == Some(StatusCode::TOO_MANY_REQUESTS);
+            tracing::warn!(error = %e, "adsb.lol callsign lookup failed");
+            if limited {
+                gate.paused_until = Some(Instant::now() + Duration::from_secs(10));
+                return busy(10);
+            }
+            busy(5)
+        }
+    }
+}
+
+#[cfg(test)]
+mod callsign_tests {
+    use super::parse_callsigns;
+
+    #[test]
+    fn callsigns_are_validated() {
+        assert_eq!(parse_callsigns("DAL3146,EDV3146"), Some(vec!["DAL3146".into(), "EDV3146".into()]));
+        assert_eq!(parse_callsigns(""), None);
+        assert_eq!(parse_callsigns("dal3146"), None);
+        assert_eq!(parse_callsigns("DAL/../x"), None);
+        assert_eq!(parse_callsigns("AB"), None);
+        assert_eq!(parse_callsigns("ABCDEFGHI"), None);
+        assert_eq!(parse_callsigns(&["DAL1"; 9].join(",")), None);
+    }
 }
