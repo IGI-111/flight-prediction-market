@@ -43,6 +43,7 @@ Upgrades on testnet, both 2026-12-16:
 
 - Edition 1 (`at1q4puzrugfzcw58exylu3heah85l3z39rgklpuky2z20gqky56cqs8cm32c`) added `set_admin` and `set_owner`.
 - Edition 2 (`at10tvh0wwje9vw8m95wev5qv4c3r85dxxunr6lnm9nxv2vdfxq85zq95xvyv`) fixed `settle_market` for flights that land early. The outcome rule computed `actual - scheduled` inside a ternary, and on-chain both branches run, so the subtraction underflowed.
+- Edition 3 (`at10h50w7s4nlwkxrnllhme2xw6t8sg5aeh9dvmffq8qf4fdl8gj5zqz39alt`, 2026-12-17) added baggage carousel and gate-change markets: `FlightDetails`, `register_baseline`, `resolve_details`, `create_typed_market`, and kind-aware `settle_market` / `void_market` (see `docs/03-amm-markets.md`). It cost 55.09 credits.
 
 Admin (`config[1]`), upgrade owner (`config[3]`) and verifier (`config[0]`, since `set_verifier` tx `at1l82suplanpuuwnjxghmeafd83epdnv92z9jclfz0rqk23948hcgswheq8n`) are all `aleo1enur6fej5tdz50gcl53nlrwvn9spa4n05gswzwqf94rk7w2xvsxq5aljsa`. The verifier in the table above is the one set at deployment.
 
