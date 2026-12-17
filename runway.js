@@ -102,7 +102,10 @@ const ctx = canvas.getContext("2d");
 const frame = $("#map");
 const markers = $("#map-markers");
 const pins = new Map();
-const view = {zoom:1, dx:0, dy:0, width:1, height:1};
+// Zoomed out to about 450 NM around MSY, where most planes with an open market are (markets
+// open close to an hour before arrival). Five steps out from 1x, so zooming in returns to 1x.
+const DEFAULT_ZOOM = .8 ** 5;
+const view = {zoom:DEFAULT_ZOOM, dx:0, dy:0, width:1, height:1};
 const cityLabels = [
   ["DALLAS", -96.80,32.78], ["HOUSTON", -95.37,29.76], ["LITTLE ROCK", -92.29,34.75],
   ["MEMPHIS", -90.05,35.15], ["ATLANTA", -84.39,33.75], ["CHARLOTTE", -80.84,35.23],
@@ -573,7 +576,7 @@ for (const button of $$("[data-zoom]")) button.addEventListener("click", () => {
   renderRadar();
 });
 $("[data-reset-map]").addEventListener("click", () => {
-  view.zoom = 1;
+  view.zoom = DEFAULT_ZOOM;
   select(null);
 });
 $("#radar").addEventListener("keydown", (event) => {
