@@ -31,7 +31,8 @@ pub struct HttpState {
     limiter: Mutex<HashMap<IpAddr, Vec<Instant>>>,
     adsb: AsyncMutex<AdsbCache>,
     lookups: Mutex<HashMap<String, (Instant, serde_json::Value)>>,
-    lookup_gate: AsyncMutex<LookupGate>,
+    /// Every adsb.fi request, area feed and callsign lookups alike, goes through this gate.
+    adsb_gate: AsyncMutex<AdsbGate>,
     /// Set when adsb.fi answers 429: the area feed and callsign lookups share its rate limit,
     /// so neither calls it again before then.
     limited_until: Mutex<Option<Instant>>,
@@ -54,10 +55,25 @@ impl HttpState {
     }
 }
 
-/// Callsign lookups go to adsb.fi one at a time, a second apart.
+/// adsb.fi allows about one request a second per address: requests go one at a time, each
+/// at least this long after the previous one finished.
+const ADSB_SPACING: Duration = Duration::from_millis(1100);
+
+/// Holder of the adsb.fi gate: `wait` before a request, `done` once it has finished.
 #[derive(Default)]
-struct LookupGate {
+struct AdsbGate {
     last: Option<Instant>,
+}
+
+impl AdsbGate {
+    async fn wait(&self) {
+        if let Some(last) = self.last {
+            tokio::time::sleep(ADSB_SPACING.saturating_sub(last.elapsed())).await;
+        }
+    }
+    fn done(&mut self) {
+        self.last = Some(Instant::now());
+    }
 }
 
 #[derive(Default)]
@@ -81,7 +97,7 @@ const STATIC_FILES: &[(&str, &str)] = &[
 
 pub fn router(app: Arc<App>) -> Router {
     let static_dir = app.cfg.static_dir.clone();
-    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()), lookups: Mutex::new(HashMap::new()), lookup_gate: AsyncMutex::new(LookupGate::default()), limited_until: Mutex::new(None) });
+    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()), lookups: Mutex::new(HashMap::new()), adsb_gate: AsyncMutex::new(AdsbGate::default()), limited_until: Mutex::new(None) });
     let mut r = Router::new()
         .route("/health", get(health))
         .route("/api/config", get(config))
@@ -378,7 +394,15 @@ async fn arrivals(State(s): St) -> Response {
     if cache.retry_at.is_some_and(|t| Instant::now() < t) || s.adsb_pause().is_some() {
         return stale(&cache);
     }
-    match fetch_adsb(&s.app.http, &s.app.cfg.adsb_url).await {
+    let mut gate = s.adsb_gate.lock().await;
+    if s.adsb_pause().is_some() {
+        return stale(&cache);
+    }
+    gate.wait().await;
+    let fetched = fetch_adsb(&s.app.http, &s.app.cfg.adsb_url).await;
+    gate.done();
+    drop(gate);
+    match fetched {
         Ok(v) => {
             cache.snapshot = Some((Instant::now(), v.clone()));
             cache.retry_at = None;
@@ -447,7 +471,7 @@ async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
     if let Some(v) = cached(&s) {
         return ok(v);
     }
-    let mut gate = s.lookup_gate.lock().await;
+    let mut gate = s.adsb_gate.lock().await;
     // Another request may have looked the same flight up while this one waited.
     if let Some(v) = cached(&s) {
         return ok(v);
@@ -455,12 +479,13 @@ async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
     if let Some(left) = s.adsb_pause() {
         return busy(left.as_secs() + 1);
     }
-    if let Some(last) = gate.last {
-        tokio::time::sleep(Duration::from_secs(1).saturating_sub(last.elapsed())).await;
-    }
-    gate.last = Some(Instant::now());
+    gate.wait().await;
     let url = format!("{}/{}", s.app.cfg.adsb_callsign_url.trim_end_matches('/'), key);
-    match fetch_adsb(&s.app.http, &url).await {
+    let fetched = fetch_adsb(&s.app.http, &url).await;
+    // The gate stays held until the answer is cached, so a request for the same callsigns
+    // waiting behind this one finds it in the cache.
+    gate.done();
+    match fetched {
         Ok(v) => {
             let mut lookups = s.lookups.lock().unwrap();
             lookups.retain(|_, (at, _)| at.elapsed() < TTL);
