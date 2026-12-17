@@ -59,8 +59,10 @@ const flightFor = (aircraft) => {
 };
 const percent = (price) => Math.round(price * 100) + "%";
 window.addEventListener("runway-bettable", ({detail}) => {
+  const before = [...new Set([...bettable.values()].flat().map((flight) => flight.flight_key))].sort().join();
   bettable = byCallsign(detail);
   renderFeed();
+  if (detail.map((flight) => flight.flight_key).sort().join() !== before) loadRemote();
 });
 window.addEventListener("runway-board", ({detail}) => {
   board = byCallsign(detail);
@@ -293,7 +295,7 @@ function aircraftFor(flight, aircraft) {
 }
 function selectedAircraft() {
   if (!selection?.id) return null;
-  return live.aircraft.find((plane) => plane.id === selection.id) ??
+  return live.aircraft.find((plane) => plane.id === selection.id) ?? remote.get(selection.id) ??
     (selection.tracked?.id === selection.id ? selection.tracked : null);
 }
 const marketOfSelection = (aircraft) => (aircraft && marketFor(aircraft)) ??
@@ -340,9 +342,9 @@ function select(next) {
 }
 function selectAircraft(id) {
   if (selection?.id === id) return select(null);
-  const aircraft = live.aircraft.find((plane) => plane.id === id);
+  const aircraft = live.aircraft.find((plane) => plane.id === id) ?? remote.get(id);
   if (!aircraft) return;
-  select({flight:flightFor(aircraft), id});
+  select({flight:flightFor(aircraft), id, tracked:live.aircraft.includes(aircraft) ? null : aircraft});
   const market = marketFor(aircraft);
   if (market) openMarket(market);
 }
@@ -385,9 +387,52 @@ async function lookup() {
   recenter();
 }
 setInterval(() => {
-  if (selection?.flight && !selection.looking && !selection.failures &&
+  if (selection?.flight && !selection.looking && !selection.failures && !remote.has(selection.id) &&
       !live.aircraft.some((plane) => plane.id === selection.id)) lookup();
 }, 30000);
+
+// Every flight with an open market that is in the air beyond the local snapshot, by aircraft
+// id, so it shows on the radar wherever it is. Looked up by callsign once a minute, eight
+// callsigns to a request (the publisher spaces them out for adsb.fi).
+let remote = new Map();
+let remoteLoading = false;
+async function loadRemote() {
+  if (remoteLoading) return;
+  remoteLoading = true;
+  try {
+    const flights = [...new Map([...bettable.values()].flat().map((flight) => [flight.flight_key, flight])).values()]
+      .filter((flight) => !aircraftFor(flight, live.aircraft).length)
+      .sort((a, b) => a.flight_key.localeCompare(b.flight_key));
+    const batches = [];
+    for (const flight of flights) {
+      const callsigns = (operators[flight.airline] ?? []).map((prefix) => prefix + String(Number(flight.number)));
+      const last = batches.at(-1);
+      if (last && last.callsigns.length + callsigns.length <= 8) { last.callsigns.push(...callsigns); last.flights.push(flight); }
+      else batches.push({callsigns, flights:[flight]});
+    }
+    const found = new Map();
+    for (const batch of batches) {
+      try {
+        const response = await fetch(`/api/aircraft?callsigns=${batch.callsigns.join(",")}`, {signal:AbortSignal.timeout(25000)});
+        if (!response.ok) throw new Error("lookup failed");
+        const aircraft = ((await response.json()).aircraft ?? []).map(parseTracked).filter((plane) => plane && !plane.ground);
+        for (const flight of batch.flights) {
+          const [plane] = aircraftFor(flight, aircraft);
+          if (plane) found.set(plane.id, plane);
+        }
+      } catch {
+        // Keep what this batch showed last time rather than dropping its aircraft.
+        for (const [id, plane] of remote) if (batch.flights.some((flight) => aircraftFor(flight, [plane]).length)) found.set(id, plane);
+      }
+    }
+    remote = found;
+  } finally {
+    remoteLoading = false;
+  }
+  renderRadar();
+  recenter();
+}
+setInterval(loadRemote, 60000);
 
 // ---------------------------------------------------------------- pins
 
@@ -464,11 +509,13 @@ function renderRadar() {
   else if (aircraft) drawTrajectory(aircraft);
 
   // Aircraft with an open market are controls (and the selected one); the rest is background.
-  const traffic = aircraft && !live.aircraft.includes(aircraft) ? [...live.aircraft, aircraft] : live.aircraft;
+  const local = new Set(live.aircraft.map((plane) => plane.id));
+  const traffic = [...live.aircraft, ...[...remote.values()].filter((plane) => !local.has(plane.id))];
+  if (aircraft && !traffic.some((plane) => plane.id === aircraft.id)) traffic.push(aircraft);
   const displayed = new Set();
   let background = 0;
   for (const plane of traffic) {
-    const selected = plane === aircraft;
+    const selected = Boolean(aircraft) && plane.id === aircraft.id;
     const market = marketFor(plane);
     const boardFlight = market ?? flightFor(plane) ?? (selected ? flight : null);
     if (!market && !selected) { drawGlyph(plane); background++; continue; }
@@ -499,7 +546,7 @@ function renderRadar() {
   const telemetry = [
     ["Feed",live.status === "live" ? "ADS-B live" : live.status === "stale" ? "Last fix" : "ADS-B"],
     selection ? ["Market",market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : "No open market"] :
-      ["Markets in the air",`${live.aircraft.filter(marketFor).length} of ${new Set([...bettable.values()].flat()).size}`],
+      ["Markets in the air",`${traffic.filter(marketFor).length} of ${new Set([...bettable.values()].flat().map((flight) => flight.flight_key)).size}`],
     ["Aircraft",aircraft?.callsign ?? name ?? live.aircraft.length],
     ["Altitude",aircraft ? (aircraft.ground ? "On the ground" : `${count.format(aircraft.altitude)} ft`) : selection?.missing ? "Not airborne" : selection ? "Locating…" : "—"],
     ["Distance",aircraft ? `${count.format(Math.round(aircraft.distance))} NM` : "—"]
@@ -521,7 +568,7 @@ function resizeRadar() {
 new ResizeObserver(resizeRadar).observe(frame);
 
 for (const button of $$("[data-zoom]")) button.addEventListener("click", () => {
-  view.zoom = Math.min(3, Math.max(.7, view.zoom * (button.dataset.zoom === "1" ? 1.25 : .8)));
+  view.zoom = Math.min(3, Math.max(.2, view.zoom * (button.dataset.zoom === "1" ? 1.25 : .8)));
   recenter(true);
   renderRadar();
 });
