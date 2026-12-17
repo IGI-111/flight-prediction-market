@@ -9,7 +9,7 @@ Read `00-overview.md` first. `flight_key`, `evidence_hash`, the time units, the 
 1. **Search** flights on FlightAware AeroAPI for the UI.
 2. **Register** flights: fetch the schedule, sign a `FlightRegistration`, submit `register_flight` on Aleo testnet.
 3. **Resolve** registered flights: poll AeroAPI after arrival, sign a `FlightResult`, submit `resolve_flight`, store the evidence.
-4. **Serve** read APIs for the frontend, including a cached live-position proxy (adsb.lol), so viewers never cost AeroAPI calls.
+4. **Serve** read APIs for the frontend, including a cached live-position proxy (adsb.fi), so viewers never cost AeroAPI calls.
 5. **Protect the budget**: AeroAPI is billed per call. A bug must not run up a bill.
 
 The service does **not** settle or claim markets. Those are permissionless contract calls made by users or the frontend. Optionally (§5.6) it can call `settle_market` as a convenience.
@@ -37,7 +37,7 @@ The service does **not** settle or claim markets. Those are permissionless contr
 | `CLOSE_BUFFER_MIN` | `30` | betting closes at scheduled_out − 30 min |
 | `DEADLINE_HOURS` | `48` | resolve deadline = scheduled_in + 48 h |
 | `MIN_LEAD_MIN` | `90` | refuse registration if departure < now + 90 min |
-| `ADSB_BASE` | `https://api.adsb.lol/v2` | live positions for the UI |
+| `ADSB_BASE` | `https://opendata.adsb.fi/api/v2` | live positions for the UI |
 | `REGISTER_RATE_PER_IP_PER_HOUR` | `10` | stops strangers draining the AeroAPI budget |
 
 ## 4. Data model

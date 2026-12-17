@@ -1,4 +1,4 @@
-//! HTTP API for the Runway UI, the static UI itself, and the cached adsb.lol proxy.
+//! HTTP API for the Runway UI, the static UI itself, and the cached adsb.fi proxy.
 
 use std::{
     collections::HashMap,
@@ -32,13 +32,32 @@ pub struct HttpState {
     adsb: AsyncMutex<AdsbCache>,
     lookups: Mutex<HashMap<String, (Instant, serde_json::Value)>>,
     lookup_gate: AsyncMutex<LookupGate>,
+    /// Set when adsb.fi answers 429: the area feed and callsign lookups share its rate limit,
+    /// so neither calls it again before then.
+    limited_until: Mutex<Option<Instant>>,
 }
 
-/// adsb.lol rate-limits callsign lookups: one at a time, a second apart, and a pause after a 429.
+/// How long to leave adsb.fi alone after it answers 429 Too Many Requests.
+const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(30);
+
+fn rate_limited(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<reqwest::Error>().and_then(|e| e.status()) == Some(StatusCode::TOO_MANY_REQUESTS)
+}
+
+impl HttpState {
+    /// Time left before adsb.fi may be called again, if it rate-limited us.
+    fn adsb_pause(&self) -> Option<Duration> {
+        self.limited_until.lock().unwrap().and_then(|t| t.checked_duration_since(Instant::now()))
+    }
+    fn adsb_limited(&self) {
+        *self.limited_until.lock().unwrap() = Some(Instant::now() + RATE_LIMIT_PAUSE);
+    }
+}
+
+/// Callsign lookups go to adsb.fi one at a time, a second apart.
 #[derive(Default)]
 struct LookupGate {
     last: Option<Instant>,
-    paused_until: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -62,7 +81,7 @@ const STATIC_FILES: &[(&str, &str)] = &[
 
 pub fn router(app: Arc<App>) -> Router {
     let static_dir = app.cfg.static_dir.clone();
-    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()), lookups: Mutex::new(HashMap::new()), lookup_gate: AsyncMutex::new(LookupGate::default()) });
+    let state = Arc::new(HttpState { app, limiter: Mutex::new(HashMap::new()), adsb: AsyncMutex::new(AdsbCache::default()), lookups: Mutex::new(HashMap::new()), lookup_gate: AsyncMutex::new(LookupGate::default()), limited_until: Mutex::new(None) });
     let mut r = Router::new()
         .route("/health", get(health))
         .route("/api/config", get(config))
@@ -318,7 +337,8 @@ async fn account(State(s): St, Path(address): Path<String>) -> ApiResult<serde_j
     Ok(Json(json!({ "address": address, "balance": balance, "positions": positions })))
 }
 
-/// Cached proxy of adsb.lol aircraft around MSY (30 s cache, 45 s backoff on errors).
+/// Cached proxy of adsb.fi aircraft around MSY (30 s cache, 45 s backoff on errors, 30 s
+/// pause after a 429).
 async fn arrivals(State(s): St) -> Response {
     const TTL: Duration = Duration::from_secs(30);
     let mut cache = s.adsb.lock().await;
@@ -334,7 +354,7 @@ async fn arrivals(State(s): St) -> Response {
         }
         None => (StatusCode::SERVICE_UNAVAILABLE, [(header::CACHE_CONTROL, "no-store")], Json(json!({ "error": "Aircraft feed unavailable" }))).into_response(),
     };
-    if cache.retry_at.is_some_and(|t| Instant::now() < t) {
+    if cache.retry_at.is_some_and(|t| Instant::now() < t) || s.adsb_pause().is_some() {
         return stale(&cache);
     }
     match fetch_adsb(&s.app.http, &s.app.cfg.adsb_url).await {
@@ -344,8 +364,12 @@ async fn arrivals(State(s): St) -> Response {
             ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response()
         }
         Err(e) => {
-            tracing::warn!(error = %e, "adsb.lol fetch failed");
-            // With nothing to show yet, try again on the page's next poll rather than backing off.
+            tracing::warn!(error = %e, "adsb.fi fetch failed");
+            if rate_limited(&e) {
+                s.adsb_limited();
+            }
+            // With nothing to show yet, try again on the page's next poll rather than backing
+            // off (the rate-limit pause above still applies).
             let backoff = if cache.snapshot.is_some() { 45 } else { 5 };
             cache.retry_at = Some(Instant::now() + Duration::from_secs(backoff));
             stale(&cache)
@@ -355,7 +379,11 @@ async fn arrivals(State(s): St) -> Response {
 
 async fn fetch_adsb(http: &reqwest::Client, url: &str) -> anyhow::Result<serde_json::Value> {
     let payload: serde_json::Value = http.get(url).timeout(Duration::from_secs(20)).send().await?.error_for_status()?.json().await?;
-    let ac = payload.get("ac").and_then(|a| a.as_array()).ok_or_else(|| anyhow::anyhow!("adsb.lol did not return aircraft"))?;
+    // adsb.fi lists aircraft under "aircraft" for an area and "ac" for callsigns (adsb.lol: "ac").
+    let ac = ["ac", "aircraft"]
+        .iter()
+        .find_map(|k| payload.get(*k).and_then(|a| a.as_array()))
+        .ok_or_else(|| anyhow::anyhow!("adsb.fi did not return aircraft"))?;
     const KEEP: &[&str] = &["hex", "flight", "lon", "lat", "alt_baro", "dst", "dir", "track", "gs", "seen_pos", "baro_rate", "geom_rate"];
     let aircraft: Vec<serde_json::Value> = ac
         .iter()
@@ -376,7 +404,7 @@ struct AircraftQuery {
     callsigns: String,
 }
 
-/// Aircraft flying under any of the given callsigns, wherever they are (adsb.lol, 30 s cache).
+/// Aircraft flying under any of the given callsigns, wherever they are (adsb.fi, 30 s cache).
 async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
     const TTL: Duration = Duration::from_secs(30);
     let Some(list) = parse_callsigns(&q.callsigns) else {
@@ -403,8 +431,8 @@ async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
     if let Some(v) = cached(&s) {
         return ok(v);
     }
-    if let Some(until) = gate.paused_until.filter(|t| Instant::now() < *t) {
-        return busy((until - Instant::now()).as_secs() + 1);
+    if let Some(left) = s.adsb_pause() {
+        return busy(left.as_secs() + 1);
     }
     if let Some(last) = gate.last {
         tokio::time::sleep(Duration::from_secs(1).saturating_sub(last.elapsed())).await;
@@ -419,11 +447,10 @@ async fn aircraft(State(s): St, Query(q): Query<AircraftQuery>) -> Response {
             ok(v)
         }
         Err(e) => {
-            let limited = e.downcast_ref::<reqwest::Error>().and_then(|e| e.status()) == Some(StatusCode::TOO_MANY_REQUESTS);
-            tracing::warn!(error = %e, "adsb.lol callsign lookup failed");
-            if limited {
-                gate.paused_until = Some(Instant::now() + Duration::from_secs(10));
-                return busy(10);
+            tracing::warn!(error = %e, "adsb.fi callsign lookup failed");
+            if rate_limited(&e) {
+                s.adsb_limited();
+                return busy(RATE_LIMIT_PAUSE.as_secs());
             }
             busy(5)
         }

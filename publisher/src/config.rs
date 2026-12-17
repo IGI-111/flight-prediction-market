@@ -84,10 +84,10 @@ pub struct Config {
     #[arg(long, env = "AUTO_SETTLE", default_value_t = true, action = clap::ArgAction::Set)]
     pub auto_settle: bool,
 
-    #[arg(long, env = "ADSB_URL", default_value = "https://api.adsb.lol/v2/point/29.9934/-90.258/125")]
+    #[arg(long, env = "ADSB_URL", default_value = "https://opendata.adsb.fi/api/v2/lat/29.9934/lon/-90.258/dist/125")]
     pub adsb_url: String,
-    /// adsb.lol lookup by callsign, anywhere; the radar uses it to find a selected flight.
-    #[arg(long, env = "ADSB_CALLSIGN_URL", default_value = "https://api.adsb.lol/v2/callsign")]
+    /// adsb.fi lookup by callsign, anywhere; the radar uses it to find a selected flight.
+    #[arg(long, env = "ADSB_CALLSIGN_URL", default_value = "https://opendata.adsb.fi/api/v2/callsign")]
     pub adsb_callsign_url: String,
 
     #[arg(long, env = "DATABASE_URL", default_value = "sqlite://publisher.db")]

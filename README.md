@@ -4,7 +4,7 @@ Runway runs flight-delay markets on Aleo for Louis Armstrong New Orleans Interna
 
 Prices come from a constant-product pool that anyone can fund. A trade takes two wallet approvals, like Shield Swap: the swap, then the claim that delivers private shares or credits. Amounts are public; who holds them is not. `docs/03-amm-markets.md` has the details.
 
-The page also shows a live radar of [adsb.lol](https://adsb.lol/) aircraft within 125 nautical miles of MSY. Aircraft flying a flight with an open market are coloured, and clicking one opens its market. The basemap uses Natural Earth and U.S. Census boundaries via [World Atlas](https://github.com/topojson/world-atlas) and [U.S. Atlas](https://github.com/topojson/us-atlas).
+The page also shows a live radar of [adsb.fi](https://adsb.fi/) aircraft within 125 nautical miles of MSY. Aircraft flying a flight with an open market are coloured, and clicking one opens its market. The basemap uses Natural Earth and U.S. Census boundaries via [World Atlas](https://github.com/topojson/world-atlas) and [U.S. Atlas](https://github.com/topojson/us-atlas).
 
 ## Run it on testnet
 
