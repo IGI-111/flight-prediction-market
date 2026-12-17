@@ -342,7 +342,6 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 [data-carrier="american"] { --carrier-color: var(--radar-american); }
 [data-carrier="other"] { --carrier-color: var(--lime); }
 .map-legend .radar-other { background: var(--lime); }
-.map-legend .board { box-sizing: border-box; width: 8px; height: 8px; border: 1px solid #a6bbac; background: #243930; }
 .map-legend .background { background: #9fb3a466; }
 .map-pin.board-flight.selected { color: #16281b; background: var(--lime); border-color: #e0ff9b; box-shadow: 0 0 0 5px #c6fa5635; }
 .map-pin.ground { border-radius: 7px; }
@@ -354,16 +353,6 @@ body:has(#mobile-ticket-dialog[open]) { overflow: hidden; }
 .map-pin[data-carrier] { color: var(--carrier-color); border-color: color-mix(in srgb,var(--carrier-color) 55%,transparent); background: color-mix(in srgb,var(--carrier-color) 16%,#14251d); }
 .map-pin[data-carrier]:hover { background: color-mix(in srgb,var(--carrier-color) 30%,#14251d); }
 .map-pin[data-carrier].selected { color: #13231b; background: var(--carrier-color); border-color: var(--carrier-color); box-shadow: 0 0 0 4px color-mix(in srgb,var(--carrier-color) 24%,transparent), 0 0 20px color-mix(in srgb,var(--carrier-color) 48%,transparent); }
-.nearby-flights h2 { font-size: 15px; }
-.nearby-flights p { padding: 10px 16px; color: var(--muted); font-size: 11px; }
-.nearby-flights ul { margin: 0; padding: 0; list-style: none; }
-.nearby-flights button { display: grid; width: 100%; grid-template-columns: 25px 1fr auto; align-items: center; gap: 9px; padding: 9px 16px; text-align: left; border: 0; border-top: 1px solid var(--line); background: transparent; }
-.nearby-flights button:hover, .nearby-flights button[aria-pressed="true"] { background: var(--highlight); }
-.nearby-flights button svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: #22362d; color: var(--carrier-color, #a6bbac); }
-.nearby-flights button strong { display: block; font: 700 12px var(--mono); }
-.nearby-flights button small, .nearby-distance { color: var(--muted); font-size: 10px; }
-.nearby-distance { font-family: var(--mono); }
-@media(max-width:740px) { .nearby-flights { order: 2; } }
 @media(max-width:565px) { .map-legend { gap: 8px; } .map-credit { bottom: 42px; font-size: 8px; } }
 @media(min-width:741px) {
   .side-column { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: thin; }

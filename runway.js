@@ -99,7 +99,6 @@ const canvas = $("#map-canvas");
 const ctx = canvas.getContext("2d");
 const frame = $("#map");
 const markers = $("#map-markers");
-const nearbyFlights = $("#nearby-flights");
 const pins = new Map();
 const view = {zoom:1, dx:0, dy:0, width:1, height:1};
 const cityLabels = [
@@ -266,8 +265,8 @@ function drawGlyph({lon, lat, heading}) {
 
 // ---------------------------------------------------------------- selection
 //
-// One selected flight at a time, picked on the radar, in the "Approaching MSY" list or on
-// the market board. `flight` is its board flight (null for traffic the board doesn't know);
+// One selected flight at a time, picked on the radar (only planes with an open market are
+// controls there) or on the market board. `flight` is its board flight;
 // `id` the aircraft once found: in the local snapshot, or anywhere by a callsign lookup
 // (`tracked`). While one is selected the map follows it; with none, it centres on MSY.
 
@@ -337,7 +336,6 @@ function select(next) {
     else lookup();
   }
   renderRadar();
-  renderNearby();
   recenter();
 }
 function selectAircraft(id) {
@@ -354,8 +352,8 @@ window.addEventListener("runway-focus-flight", ({detail}) => {
   select({flight:detail, id:null});
 });
 
-// Where a selected flight is when it is not in the local snapshot: adsb.lol by callsign.
-// Only an answer without the flight means it is not airborne; a failed lookup (adsb.lol
+// Where a selected flight is when it is not in the local snapshot: adsb.fi by callsign.
+// Only an answer without the flight means it is not airborne; a failed lookup (adsb.fi
 // rate-limits them) keeps the flight "locating" and tries again, backing off.
 async function lookup() {
   const asked = selection;
@@ -465,7 +463,7 @@ function renderRadar() {
   if (route && (aircraft || selection.missing)) drawRoute(aircraft, route);
   else if (aircraft) drawTrajectory(aircraft);
 
-  // Aircraft flying an MSY flight are controls; the rest is background traffic.
+  // Aircraft with an open market are controls (and the selected one); the rest is background.
   const traffic = aircraft && !live.aircraft.includes(aircraft) ? [...live.aircraft, aircraft] : live.aircraft;
   const displayed = new Set();
   let background = 0;
@@ -473,7 +471,7 @@ function renderRadar() {
     const selected = plane === aircraft;
     const market = marketFor(plane);
     const boardFlight = market ?? flightFor(plane) ?? (selected ? flight : null);
-    if (!boardFlight && !selected) { drawGlyph(plane); background++; continue; }
+    if (!market && !selected) { drawGlyph(plane); background++; continue; }
     const [x,y] = project(plane.lon, plane.lat);
     const button = pin(plane, market, boardFlight, selected);
     placePin(button,x,y,plane.ground ? 0 : plane.heading,`${plane.callsign}, ${Math.round(plane.distance)} nautical miles from New Orleans${market ? `, ${market.airline} ${market.number}, market open, Late ${percent(market.late)}` : boardFlight ? `, ${boardFlight.airline} ${boardFlight.number}, no open market` : ""}`);
@@ -600,44 +598,12 @@ function parseTracked(row) {
     altitude:ground ? 0 : row.alt_baro, distance, heading, lon:row.lon, lat:row.lat, age:row.seen_pos};
 }
 
-// The MSY flights in the snapshot, those heading in first; every row selects its aircraft.
-function renderNearby() {
-  const flights = live.aircraft.filter((aircraft) => flightFor(aircraft));
-  const incoming = flights.filter((aircraft) => aircraft.inbound);
-  const visible = [...incoming, ...flights.filter((aircraft) => !aircraft.inbound)].slice(0,6);
-  const status = {
-    connecting:"Connecting to the live flight feed…",
-    offline:"The live flight feed is unavailable. Retrying automatically.",
-    stale:"Showing the last available aircraft snapshot.",
-    live: incoming.length ? "MSY flights in range, arrivals first." :
-      visible.length ? "MSY flights in range." : "No MSY flights in range right now."
-  };
-  $("#nearby-status").textContent = status[live.status] + (live.fetchedAt ? ` Updated ${utc(live.fetchedAt)}.` : "");
-  const focused = nearbyFlights.contains(document.activeElement) ? document.activeElement.dataset.aircraft : null;
-  nearbyFlights.innerHTML = visible.map((aircraft) => {
-    const market = marketFor(aircraft);
-    const flight = market ?? flightFor(aircraft);
-    const carrier = market ? marks[market.airline] ?? "other" : "traffic";
-    const detail = market ? `${market.airline} ${market.number} · Late ${percent(market.late)}` : `${flight.airline} ${flight.number} · no open market`;
-    return `<li><button type="button" data-aircraft="${aircraft.id}" data-carrier="${carrier}" aria-pressed="${aircraft.id === selection?.id}">${icon("plane")}<span><strong>${aircraft.callsign}</strong><small>${detail}</small></span><span class="nearby-distance">${Math.round(aircraft.distance)} NM</span></button></li>`;
-  }).join("");
-  if (focused) nearbyFlights.querySelector(`[data-aircraft="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
-}
-
-nearbyFlights.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-aircraft]");
-  if (!button) return;
-  selectAircraft(button.dataset.aircraft);
-  $("#radar").scrollIntoView({block:"nearest", behavior:"smooth"});
-});
-
 // The feed state goes in the radar's tag; the time of the snapshot in its tooltip.
 function renderFeed() {
   const tag = $("#radar-tag");
   tag.innerHTML = `<i></i> ${{live:"ADS-B live", stale:"Last snapshot", offline:"ADS-B offline"}[live.status] ?? "ADS-B"}`;
-  tag.title = live.fetchedAt ? `adsb.lol snapshot from ${utc(live.fetchedAt)}` : "Connecting to adsb.lol";
+  tag.title = live.fetchedAt ? `adsb.fi snapshot from ${utc(live.fetchedAt)}` : "Connecting to adsb.fi";
   renderRadar();
-  renderNearby();
 }
 
 async function loadLive() {
